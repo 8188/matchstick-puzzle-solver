@@ -174,7 +174,8 @@ export class HandwrittenMode extends RuleBuilder {
         this.transform2('(6)H', '2');
         this.add2('(6)H', '8');
 
-        // 3 -> 添加2根
+        // 3 -> 自身变换2根 + 添加2根
+        this.transform2('3', '(6)H');
         this.add2('3', '8');
 
         // 2 -> 自身变换2根 + 添加2根

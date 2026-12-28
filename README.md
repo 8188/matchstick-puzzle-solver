@@ -19,18 +19,36 @@
   - **过滤正负号解**: 可选择过滤带正负号的等式解（如 `+5-3=2` 或 `5-3=+2`）
 - 📊 **详细展示**: 显示求解方法、详细描述和计算时间
 - 🖼️ **SVG显示**: 精美的矢量图火柴棒显示，带真实火柴头
+- 🧩 **求解器增强**: 使用安全表达式求值（不依赖 `eval`），过滤连续正负号无效解，补充并修正手写模式规则与测试用例
 - 🎮 **3D 游戏页**: `game.html` 提供火柴燃烧、翻页切题、涂鸦纸张风格的交互挑战
 - 📦 **APK 打包**: 支持 Capacitor Android 本地打包与 GitHub Actions 云端打包
+- 📱 **小红书小工具**: 提供单页离线打包版本，内置题库与字体，支持求解器、规则查看与 3D 游戏页
+- 🎨 **小工具图标**: 内置 1024×1024 的 1:1 PNG 图标，可直接上传创作者平台
 
 ## 快速开始
 
 ```bash
-npm run serve
+pnpm install
+pnpm serve
 ```
 
 然后在浏览器中打开 `http://localhost:8080`
 
 [在线地址](https://8188.github.io/matchstick-puzzle-solver)
+
+## 小红书小工具打包
+
+```bash
+# 仅生成 dist/minitool/ 静态产物
+pnpm build:minitool
+
+# 同时生成可上传的 dist/tool.zip（约 200 KB）
+pnpm pack:minitool
+```
+
+- 产物包含单个 `index.html`、本地脚本与字体，符合小红书小工具离线与安全限制（无外链、无 Worker、无 `eval`）。
+- `dist/` 为构建产物，已在 `.gitignore` 中忽略。
+- 小工具图标位于 [assets/images/minitool-icon.png](assets/images/minitool-icon.png)，尺寸 1024×1024，PNG 格式，比例 1:1。
 
 ## 项目结构
 
@@ -38,10 +56,15 @@ npm run serve
 matchstick-puzzle-solver/
 ├── src/
 │   ├── core/              # 核心求解模块
+│   ├── data/              # 内置题库数据（小工具离线使用）
+│   ├── lib/               # 本地 Three.js / Vanta.js
+│   ├── minitool/          # 小红书小工具单页入口与模板
 │   ├── modes/             # 模式定义（标准模式、手写模式）
 │   ├── ui/                # UI层
-│   └── utils/             # 工具模块
-├── assets/                # 资源文件（字体、图片、音乐）
+│   ├── utils/             # 工具模块
+│   └── workers/           # 求解 Worker
+├── scripts/               # 小红书小工具构建与校验脚本
+├── assets/                # 资源文件（字体、图片、音乐、小工具图标）
 ├── doc/                   # 文档
 ├── test/                  # 测试文件
 ├── index.html             # 求解器主页
@@ -58,9 +81,9 @@ matchstick-puzzle-solver/
 ## 测试
 
 ```bash
+pnpm test
+# 或直接运行
 node test/test-solver.js
-# 或使用 npm
-npm test
 ```
 
 ## 📋 TODO List

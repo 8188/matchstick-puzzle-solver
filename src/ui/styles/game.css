@@ -34,7 +34,10 @@ body {
 
 #game-canvas {
     position: fixed;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     z-index: 4; /* 让 3D 火柴位于面板之上 */
     pointer-events: none; /* 不阻塞按钮输入 */
     width: 100%;
@@ -53,7 +56,10 @@ body {
     min-height: 100vh;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+}
+
+#game-ui > * + * {
+    margin-top: 16px;
 }
 
 .game-header {
@@ -76,10 +82,13 @@ body {
 
 .game-header .stats {
     display: flex;
-    gap: 12px;
     color: var(--muted);
     font-weight: 600;
     align-items: center;
+}
+
+.game-header .stats > * + * {
+    margin-left: 12px;
 }
 
 #lang-toggle-game {
@@ -125,7 +134,10 @@ body {
 
 #paper-doodles {
     position: absolute;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     width: 100%;
     height: 100%;
     z-index: 1;
@@ -158,9 +170,13 @@ body {
 .puzzle-options {
     margin-top: 8px;
     display: flex;
-    gap: 14px;
     flex-wrap: wrap;
     align-items: center;
+}
+
+.puzzle-options > * {
+    margin-right: 14px;
+    margin-bottom: 6px;
 }
 
 .puzzle-options label {
@@ -192,9 +208,12 @@ body {
 
 .input-group {
     display: flex;
-    gap: 8px;
     margin-top: 4px;
     align-items: center;
+}
+
+.input-group > * + * {
+    margin-left: 8px;
 }
 
 .answer-row {
@@ -212,7 +231,10 @@ body {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
+}
+
+#hint-section > * + * {
+    margin-top: 6px;
 }
 
 #hint-text {
@@ -257,11 +279,14 @@ body {
 
 .controls {
     display: flex;
-    gap: 10px;
     margin-top: 4px;
     flex-wrap: nowrap;
     white-space: nowrap;
     overflow-x: auto;
+}
+
+.controls > * + * {
+    margin-left: 10px;
 }
 
 .feedback {
@@ -280,6 +305,8 @@ body {
 @media (max-width: 720px) {
     #game-ui { padding: 14px; }
     .input-group { flex-wrap: wrap; }
+    .input-group > * { margin-bottom: 6px; }
+    .input-group > * + * { margin-left: 0; }
     .input-group input { flex: 1 1 200px; max-width: 100%; }
     .answer-label { width: 100%; }
 }

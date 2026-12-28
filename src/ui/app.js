@@ -12,6 +12,22 @@ import { MatchstickDisplay } from './components/MatchstickDisplay.js';
 import { ModeSelector } from './components/ModeSelector.js';
 import { ResultList } from './components/ResultList.js';
 import { I18n } from '../utils/i18n.js';
+import { createSolverWorker } from './solverWorkerClient.js';
+
+const MATCH_COUNTS = {
+    '0': 6, '1': 2, '2': 5, '3': 5, '4': 4, '5': 5, '6': 6, '7': 3, '8': 7, '9': 6,
+    '+': 2, '-': 1, '*': 2, '/': 2, '=': 2, ' ': 0, '11': 4,
+    '(0)H': 4, '(1)H': 1, '(4)H': 3, '(6)H': 5, '(7)H': 2, '(9)H': 5, '(11)H': 2
+};
+
+const safeStorage = {
+    get(key) {
+        try { return localStorage.getItem(key); } catch (e) { return null; }
+    },
+    set(key, value) {
+        try { localStorage.setItem(key, value); } catch (e) { /* 忽略 */ }
+    }
+};
 
 export class App {
     constructor() {
@@ -26,6 +42,10 @@ export class App {
         this.filterSigned = false; // 是否过滤带正负号的解
         this.debugMode = new URLSearchParams(window.location.search).get('debug') === '1'; // 调试模式
         this.solveTimer = null;
+        this.solverWorker = null;
+        this.solverWorkerChecked = false;
+        this.solveRequestId = 0;
+        this.pendingWorkerSolve = null;
 
         // UI组件
         this.matchstickDisplay = new MatchstickDisplay();
@@ -59,7 +79,7 @@ export class App {
         this.i18n.loadSavedLanguage();
         
         // 加载保存的主题设置
-        const savedTheme = localStorage.getItem('theme');
+        const savedTheme = safeStorage.get('theme');
         if (savedTheme && (savedTheme === 'light' || savedTheme === 'dark')) {
             this.currentTheme = savedTheme;
             document.documentElement.setAttribute('data-theme', this.currentTheme);
@@ -70,9 +90,6 @@ export class App {
 
         // 初始化求解器
         this.solver = new MatchstickSolver(this.ruleManager, 1);
-
-        // 运行测试
-        this.runTests();
 
         // 设置UI
         this.setupUI();
@@ -93,24 +110,6 @@ export class App {
 
         // 设置默认模式
         this.ruleManager.switchMode('standard');
-    }
-
-    /**
-     * 运行测试用例
-     */
-    runTests() {
-        let passed = 0;
-        let failed = 0;
-
-        this.testData.forEach(([equation, expectedSolutions, expectedOthers]) => {
-            const result = this.solver.solve(equation);
-
-            if (result.solutions.length === expectedSolutions) {
-                passed++;
-            } else {
-                failed++;
-            }
-        });
     }
 
     /**
@@ -181,10 +180,7 @@ export class App {
         // 高级选项（搜索上限、过滤开关）
         this.setupAdvancedOptions();
 
-        // 规则表（只在rules.html页面显示）
-        if (document.querySelector('tbody')) {
-            this.renderRulesTable();
-        }
+        // 规则表已在 updateRulesPageText 中渲染
     }
 
     /**
@@ -231,9 +227,33 @@ export class App {
      */
     setupRulesButton() {
         const rulesBtn = document.querySelector('#show-rules');
+        const rulesView = document.querySelector('#rules-view');
+        const solverView = document.querySelector('#solver-view');
+        const backBtn = document.querySelector('#rules-back');
+
         if (rulesBtn) {
             rulesBtn.addEventListener('click', () => {
-                window.location.href = 'rules.html';
+                if (rulesView && solverView) {
+                    solverView.classList.add('hidden');
+                    rulesView.classList.remove('hidden');
+                    this.updateRulesPageText();
+                    this.renderRulesTable();
+                    if (window.scrollTo) window.scrollTo(0, 0);
+                } else if (!(typeof __XHS_MINITOOL__ !== 'undefined' && __XHS_MINITOOL__)) {
+                    window.location.href = 'rules.html';
+                }
+            });
+        }
+
+        if (backBtn) {
+            backBtn.addEventListener('click', () => {
+                if (rulesView && solverView) {
+                    rulesView.classList.add('hidden');
+                    solverView.classList.remove('hidden');
+                    if (window.scrollTo) window.scrollTo(0, 0);
+                } else if (!(typeof __XHS_MINITOOL__ !== 'undefined' && __XHS_MINITOOL__)) {
+                    window.location.href = 'index.html';
+                }
             });
         }
     }
@@ -341,7 +361,6 @@ export class App {
 
         previewContainer.innerHTML = '';
         
-        // 定义要显示的字符
         const chars = this.currentMode === 'handwritten' 
             ? ['(0)H', '(1)H', '2', '3', '(4)H', '5', '(6)H', '(7)H', '8', '(9)H', '+', '-', 'x', '/', '=', '(11)H']
             : ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '+', '-', 'x', '/', '=', '11'];
@@ -349,39 +368,23 @@ export class App {
         chars.forEach(char => {
             const charSpan = document.createElement('span');
             charSpan.style.cssText = 'display: inline-block; padding: 4px 6px;';
-            
-            if (this.currentMode === 'handwritten') {
-                // 手写模式使用SVG，统一大小
-                if (char === '11' || char === '(11)H') {
-                    // 11和(11)H需要特殊处理，显示两个1
-                    const isHandwritten = char === '(11)H';
-                    const svg1 = this.matchstickDisplay.createDigitSVG(isHandwritten ? '(1)H' : '1', false);
-                    svg1.style.cssText = 'width: 16px; height: 24px; vertical-align: middle;';
-                    const svg2 = this.matchstickDisplay.createDigitSVG(isHandwritten ? '(1)H' : '1', false);
-                    svg2.style.cssText = 'width: 16px; height: 24px; vertical-align: middle; margin-left: -4px;';
-                    charSpan.appendChild(svg1);
-                    charSpan.appendChild(svg2);
-                } else {
-                    const svg = this.matchstickDisplay.createDigitSVG(char, false);
-                    svg.style.cssText = 'width: 16px; height: 24px; vertical-align: middle;';
-                    charSpan.appendChild(svg);
-                }
+
+            if (char === '11' || char === '(11)H') {
+                // 11和(11)H需要特殊处理，显示两个1
+                const isHandwritten = char === '(11)H';
+                const digitChar = isHandwritten ? '(1)H' : '1';
+                const svg1 = this.matchstickDisplay.createDigitSVG(digitChar, false);
+                svg1.style.cssText = 'width: 16px; height: 24px; vertical-align: middle;';
+                const svg2 = this.matchstickDisplay.createDigitSVG(digitChar, false);
+                svg2.style.cssText = 'width: 16px; height: 24px; vertical-align: middle; margin-left: -4px;';
+                charSpan.appendChild(svg1);
+                charSpan.appendChild(svg2);
             } else {
-                // 标准模式也使用SVG
-                if (char === '11') {
-                    const svg1 = this.matchstickDisplay.createDigitSVG('1', false);
-                    svg1.style.cssText = 'width: 16px; height: 24px; vertical-align: middle;';
-                    const svg2 = this.matchstickDisplay.createDigitSVG('1', false);
-                    svg2.style.cssText = 'width: 16px; height: 24px; vertical-align: middle; margin-left: -4px;';
-                    charSpan.appendChild(svg1);
-                    charSpan.appendChild(svg2);
-                } else {
-                    const svg = this.matchstickDisplay.createDigitSVG(char, false);
-                    svg.style.cssText = 'width: 16px; height: 24px; vertical-align: middle;';
-                    charSpan.appendChild(svg);
-                }
+                const svg = this.matchstickDisplay.createDigitSVG(char, false);
+                svg.style.cssText = 'width: 16px; height: 24px; vertical-align: middle;';
+                charSpan.appendChild(svg);
             }
-            
+
             previewContainer.appendChild(charSpan);
         });
     }
@@ -421,6 +424,64 @@ export class App {
     }
 
     /**
+     * 懒加载求解 Worker，不可用时返回 null 回退同步求解
+     */
+    _getSolverWorker() {
+        if (this.solverWorkerChecked) return this.solverWorker;
+        this.solverWorkerChecked = true;
+        try {
+            const worker = createSolverWorker();
+            if (!worker) {
+                this.solverWorker = null;
+                return null;
+            }
+            worker.onmessage = (event) => {
+                const pending = this.pendingWorkerSolve;
+                if (!pending || pending.id !== event.data.id) return;
+                this.pendingWorkerSolve = null;
+                if (event.data.error) {
+                    pending.resolve(null);
+                } else {
+                    pending.resolve({ result: event.data.result, duration: event.data.duration });
+                }
+            };
+            worker.onerror = () => {
+                this.solverWorker = null;
+                const pending = this.pendingWorkerSolve;
+                this.pendingWorkerSolve = null;
+                if (pending) pending.resolve(null);
+            };
+            this.solverWorker = worker;
+        } catch (e) {
+            this.solverWorker = null;
+        }
+        return this.solverWorker;
+    }
+
+    /**
+     * 通过 Worker 求解；返回 { result, duration }、{ stale: true } 或 null（需回退同步）
+     */
+    _solveInWorker(equation) {
+        const worker = this._getSolverWorker();
+        if (!worker) return Promise.resolve(null);
+        const id = ++this.solveRequestId;
+        if (this.pendingWorkerSolve) {
+            this.pendingWorkerSolve.resolve({ stale: true });
+            this.pendingWorkerSolve = null;
+        }
+        return new Promise((resolve) => {
+            this.pendingWorkerSolve = { id, resolve };
+            worker.postMessage({
+                id,
+                equation,
+                mode: this.currentMode,
+                moveCount: this.currentMoveCount,
+                maxMutations: this.maxMutations
+            });
+        });
+    }
+
+    /**
      * 求解等式（异步版本）
      */
     async solve(equation) {
@@ -433,12 +494,22 @@ export class App {
         // 使用 requestIdleCallback 或 setTimeout 让出主线程
         await new Promise(resolve => setTimeout(resolve, 10));
         
-        const startTime = performance.now();
-        
         const isOK = Evaluator.evaluate(equation);
-        
-        // 使用用户设定的搜索上限
-        const result = this.solver.solve(equation, { maxMutations: this.maxMutations });
+        const startTime = performance.now();
+
+        const workerSolve = await this._solveInWorker(equation);
+        if (workerSolve && workerSolve.stale) return;
+
+        let result;
+        let duration;
+        if (workerSolve && workerSolve.result) {
+            result = workerSolve.result;
+            duration = workerSolve.duration.toFixed(2);
+        } else {
+            // 使用用户设定的搜索上限（Worker 不可用时同步回退）
+            result = this.solver.solve(equation, { maxMutations: this.maxMutations });
+            duration = (performance.now() - startTime).toFixed(2);
+        }
 
         // 过滤带正负号的解（如果开关打开）
         if (this.filterSigned && result.solutions) {
@@ -447,9 +518,6 @@ export class App {
                 return !/^[+\-]/.test(s) && !/=[+\-]/.test(s);
             });
         }
-
-        const endTime = performance.now();
-        const duration = (endTime - startTime).toFixed(2);
 
         if (this.debugMode) {
             console.log(`🔍 求解耗时: ${duration}ms, 找到 ${result.solutions.length} 个解`);
@@ -491,13 +559,6 @@ export class App {
         const useMoveSub = this.currentMoveCount === 2 ? (moveSub || {}) : {};
         const useMoveAdd = this.currentMoveCount === 2 ? (moveAdd || {}) : {};
 
-        // 火柴数量映射
-        const matchCounts = {
-            '0': 6, '1': 2, '2': 5, '3': 5, '4': 4, '5': 5, '6': 6, '7': 3, '8': 7, '9': 6,
-            '+': 2, '-': 1, '*': 2, '/': 2, '=': 2, ' ': 0, '11': 4,
-            '(0)H': 4, '(1)H': 1, '(4)H': 3, '(6)H': 5, '(7)H': 2, '(9)H': 5, '(11)H': 2
-        };
-
         // 定义显示顺序（按火柴数量升序）
         let displayOrder;
         if (this.currentMode === 'handwritten') {
@@ -529,7 +590,7 @@ export class App {
 
             // 火柴数量列（不使用matchsticks字体）
             const countCell = document.createElement('td');
-            countCell.textContent = matchCounts[char] || 0;
+            countCell.textContent = MATCH_COUNTS[char] || 0;
 
             // 自身变换列
             const transCell = document.createElement('td');
@@ -591,7 +652,8 @@ export class App {
         cell.innerHTML = '';
         const charArray = [...chars];
         const container = document.createElement('div');
-        container.style.cssText = 'display: flex; gap: 6px; flex-wrap: wrap; align-items: center;';
+        container.className = 'rule-char-list';
+        container.style.cssText = 'display: flex; flex-wrap: wrap; align-items: center;';
         charArray.forEach((c, index) => {
             if (index > 0) {
                 const comma = document.createElement('span');
@@ -715,7 +777,7 @@ export class App {
             document.documentElement.setAttribute('data-theme', this.currentTheme);
             themeToggle.textContent = this.currentTheme === 'light' ? '🌙' : '☀️';
             // 保存到 localStorage 以便规则页面同步
-            localStorage.setItem('theme', this.currentTheme);
+            safeStorage.set('theme', this.currentTheme);
         });
     }
 
@@ -728,7 +790,7 @@ export class App {
         if (!musicToggle || !bgm) return;
 
         // 从 localStorage 读取音乐状态，默认关闭
-        const musicEnabled = localStorage.getItem('music-enabled') === 'true';
+        const musicEnabled = safeStorage.get('music-enabled') === 'true';
         bgm.volume = 0.3; // 设置音量为30%
 
         // 设置初始状态
@@ -753,12 +815,12 @@ export class App {
                 bgm.play().catch(() => {});
                 musicToggle.textContent = '🎵';
                 musicToggle.title = this.i18n.t('musicOff');
-                localStorage.setItem('music-enabled', 'true');
+                safeStorage.set('music-enabled', 'true');
             } else {
                 bgm.pause();
                 musicToggle.textContent = '🔇';
                 musicToggle.title = this.i18n.t('musicOn');
-                localStorage.setItem('music-enabled', 'false');
+                safeStorage.set('music-enabled', 'false');
             }
         });
     }

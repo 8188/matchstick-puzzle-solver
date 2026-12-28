@@ -6,10 +6,11 @@ import { HandwrittenMode } from '../../modes/handwritten.js';
 import { Evaluator } from '../../core/evaluator.js';
 import { tokenizeEquation } from '../../core/tokenizer.js';
 import { I18n } from '../../utils/i18n.js';
+import casesData from '../../data/cases.js';
 
 const THREE = window.THREE;
 
-class GameController {
+export class GameController {
     constructor() {
         this.canvas = document.getElementById('game-canvas');
         this.container = document.getElementById('game-container');
@@ -38,12 +39,18 @@ class GameController {
         this.paperDoodleCanvas = null;
         this.paperDoodleCtx = null;
         this.doodleResizeTimer = null;
+        this.isActive = false;
+        this._initialized = false;
+        this._initializing = false;
+        this.rafId = null;
+        this.contextLost = false;
+        this.flipTimers = [];
         this.i18n = new I18n();
         this.i18n.loadSavedLanguage();
 
         this.width = window.innerWidth;
         this.height = window.innerHeight;
-        this.clock = new THREE.Clock();
+        this.clock = null;
 
         this.level = 1;
         this.score = 0;
@@ -102,6 +109,7 @@ class GameController {
             this.langToggleBtn.setAttribute('aria-label', this._t('langToggle'));
         }
         this._updateInstruction();
+        this._updateEquationLayout();
     }
 
     _normalizeEquationString(eq) {
@@ -213,7 +221,7 @@ class GameController {
 
         try {
             this.vantaEffect = window.VANTA.CELLS({
-                el: document.body,
+                el: this.container || document.body,
                 mouseControls: true,
                 touchControls: true,
                 gyroControls: false,
@@ -320,8 +328,27 @@ class GameController {
         }, delay);
     }
 
-    async init() {
-        this._setupThree();
+    init() {
+        if (this._initialized || this._initializing) return;
+        this._initializing = true;
+        if (!window.THREE) {
+            this._initializing = false;
+            this._showFeedback(this.i18n.getCurrentLanguage() === 'zh' ? '3D 引擎加载失败，请刷新重试' : 'Failed to load 3D engine', false);
+            return;
+        }
+        this.clock = new THREE.Clock();
+        try {
+            this._setupThree();
+        } catch (err) {
+            console.warn('WebGL init failed:', err);
+            if (this.renderer) {
+                try { this.renderer.dispose(); } catch (e) { /* ignore */ }
+            }
+            this.renderer = null;
+            this._initializing = false;
+            this._showFeedback(this.i18n.getCurrentLanguage() === 'zh' ? '当前设备不支持 3D 图形，请返回使用求解器' : 'WebGL is not available on this device', false);
+            return;
+        }
         this._setupRules();
         this._bindUI();
         this._initPaperDoodles();
@@ -331,20 +358,33 @@ class GameController {
         this.ruleManager.switchMode(this.currentMode);
         this.display3D.mode = this.currentMode;
         this._applyI18n();
-        await this._loadCases();
+        this._loadCases();
+        this._initialized = true;
+        this._initializing = false;
+        this.isActive = true;
         this._loadPuzzle();
         this._initVantaBackground();
-        this._loop();
+        this._startLoop();
+    }
+
+    _applyRendererSize() {
+        if (!this.renderer) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        const maxPixels = 2000000;
+        const budgetDpr = Math.sqrt(maxPixels / Math.max(1, this.width * this.height));
+        this.renderer.setPixelRatio(Math.max(0.5, Math.min(dpr, budgetDpr)));
+        this.renderer.setSize(this.width, this.height);
     }
 
     _setupThree() {
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
         this.renderer = new THREE.WebGLRenderer({
             canvas: this.canvas,
             antialias: true,
             alpha: true,
         });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        this.renderer.setSize(this.width, this.height);
+        this._applyRendererSize();
 
         this.scene = new THREE.Scene();
         this.camera = new THREE.PerspectiveCamera(45, this.width / this.height, 0.1, 100);
@@ -359,38 +399,42 @@ class GameController {
 
         this.display3D = new MatchstickDisplay3D(this.scene, 'standard');
 
-        window.addEventListener('resize', () => this._onResize());
+        this._onResizeBound = () => this._onResize();
+        window.addEventListener('resize', this._onResizeBound);
+        this._onVisibilityChangeBound = () => this._onVisibilityChange();
+        document.addEventListener('visibilitychange', this._onVisibilityChangeBound);
+        this._onContextLostBound = (event) => this._onContextLost(event);
+        this.canvas.addEventListener('webglcontextlost', this._onContextLostBound, false);
+        this._onContextRestoredBound = () => this._onContextRestored();
+        this.canvas.addEventListener('webglcontextrestored', this._onContextRestoredBound, false);
     }
 
     _setupRules() {
         this.ruleManager = new RuleManager();
-        this.ruleManager.registerMode(StandardMode.getName(), new StandardMode());
-        this.ruleManager.registerMode(HandwrittenMode.getName(), new HandwrittenMode());
+        this.ruleManager.registerMode(StandardMode.getName(), new StandardMode().build());
+        this.ruleManager.registerMode(HandwrittenMode.getName(), new HandwrittenMode().build());
         this.ruleManager.switchMode(StandardMode.getName());
         this.solver = new MatchstickSolver(this.ruleManager, 1);
     }
 
-    async _loadCases() {
+    _loadCases() {
         try {
-            const res = await fetch('test/cases.json');
-            if (res.ok) {
-                const json = await res.json();
-                const collect = (arr = []) => arr
-                    .map(item => ({
-                        eq: item.equation || item.eq || item.question || item[0],
-                        moves: item.moves || (item.maxMutations ? 2 : 1),
-                    }))
-                    .filter(item => !!item.eq);
+            const json = casesData;
+            const collect = (arr = []) => arr
+                .map(item => ({
+                    eq: item.equation || item.eq || item.question || item[0],
+                    moves: item.moves || (item.maxMutations ? 2 : 1),
+                }))
+                .filter(item => !!item.eq);
 
-                this.casePools.standard = [
-                    ...collect(json.standardMode1Match),
-                    ...collect(json.standardMode2Match),
-                ];
-                this.casePools.handwritten = [
-                    ...collect(json.handwrittenMode1Match),
-                    ...collect(json.handwrittenMode2Match),
-                ];
-            }
+            this.casePools.standard = [
+                ...collect(json.standardMode1Match),
+                ...collect(json.standardMode2Match),
+            ];
+            this.casePools.handwritten = [
+                ...collect(json.handwrittenMode1Match),
+                ...collect(json.handwrittenMode2Match),
+            ];
         } catch (e) {
             console.info('Use built-in puzzles fallback.', e);
         }
@@ -474,10 +518,15 @@ class GameController {
     _preparePuzzleSync(excludeEq = null) {
         const pool = this.casePools[this.currentMode] || [];
 
-        // 先从题库随机挑符合难度的
-        const candidates = pool
-            .filter(p => this._matchDifficulty(p.eq, this.currentDifficulty))
-            .sort(() => Math.random() - 0.5);
+        // 先从题库随机挑符合难度和移动根数的
+        const candidates = pool.filter(p =>
+            (p.moves || 1) === this.currentMoveCount &&
+            this._matchDifficulty(p.eq, this.currentDifficulty)
+        );
+        for (let i = candidates.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+        }
 
         for (const puzzle of candidates) {
             if (!puzzle?.eq) continue;
@@ -523,10 +572,19 @@ class GameController {
     _scheduleNextPuzzlePreparation() {
         if (this.isPreparingNextPuzzle || this.nextPreparedPuzzle) return;
         this.isPreparingNextPuzzle = true;
-        window.setTimeout(() => {
+        const prepare = () => {
+            if (!this.isActive) {
+                this.isPreparingNextPuzzle = false;
+                return;
+            }
             this.nextPreparedPuzzle = this._preparePuzzleSync(this.currentPuzzle?.eq || null);
             this.isPreparingNextPuzzle = false;
-        }, 0);
+        };
+        if (window.requestIdleCallback) {
+            window.requestIdleCallback(prepare, { timeout: 800 });
+        } else {
+            window.setTimeout(prepare, 0);
+        }
     }
 
     _bindUI() {
@@ -572,9 +630,10 @@ class GameController {
     }
 
     _onResize() {
+        if (!this.renderer || !this.isActive || this.contextLost) return;
         this.width = window.innerWidth;
         this.height = window.innerHeight;
-        this.renderer.setSize(this.width, this.height);
+        this._applyRendererSize();
         this.camera.aspect = this.width / this.height;
         this.camera.updateProjectionMatrix();
         this._updateEquationLayout();
@@ -582,6 +641,66 @@ class GameController {
         if (this.vantaEffect && this.vantaEffect.resize) {
             this.vantaEffect.resize();
         }
+    }
+
+    _onVisibilityChange() {
+        if (!this._initialized || !this.renderer) return;
+        if (document.hidden) {
+            this._stopLoop();
+            this._stopBurnSfx();
+        } else if (this.isActive && !this.contextLost) {
+            this._startLoop();
+        }
+    }
+
+    _onContextLost(event) {
+        if (event && event.preventDefault) event.preventDefault();
+        this.contextLost = true;
+        this._stopLoop();
+        this._stopBurnSfx();
+        this._showFeedback(this.i18n.getCurrentLanguage() === 'zh' ? '3D 画面已暂停，正在尝试恢复…' : '3D view paused, restoring…', false);
+    }
+
+    _onContextRestored() {
+        this.contextLost = false;
+        if (!this.isActive) return;
+        this._onResize();
+        if (this.feedback) this.feedback.classList.add('hidden');
+        this._startLoop();
+    }
+
+    pause() {
+        if (!this._initialized) return;
+        this.isActive = false;
+        this._stopLoop();
+        this._stopBurnSfx();
+        if (this.doodleResizeTimer) {
+            window.clearTimeout(this.doodleResizeTimer);
+            this.doodleResizeTimer = null;
+        }
+        if (this.flipTimers.length) {
+            this.flipTimers.forEach((id) => window.clearTimeout(id));
+            this.flipTimers = [];
+            this.isFlipping = false;
+            if (this.paperElement) this.paperElement.classList.remove('is-flipping');
+        }
+        if (this.vantaEffect) {
+            try { this.vantaEffect.destroy(); } catch (e) { /* ignore */ }
+            this.vantaEffect = null;
+        }
+    }
+
+    resume() {
+        if (!this._initialized) {
+            this.init();
+            return;
+        }
+        if (this.isActive) return;
+        this.isActive = true;
+        this._onResize();
+        if (!this.vantaEffect) this._initVantaBackground();
+        this._scheduleDoodleRedraw(0);
+        this._startLoop();
     }
 
     _loadPuzzle({ redrawDoodles = true } = {}) {
@@ -684,15 +803,17 @@ class GameController {
         this.isFlipping = true;
         this.paperElement.classList.add('is-flipping');
 
-        window.setTimeout(() => {
-            this._loadPuzzle({ redrawDoodles: false });
-        }, 380);
-
-        window.setTimeout(() => {
-            this.paperElement.classList.remove('is-flipping');
-            this._drawPaperDoodles();
-            this.isFlipping = false;
-        }, 860);
+        this.flipTimers = [
+            window.setTimeout(() => {
+                this._loadPuzzle({ redrawDoodles: false });
+            }, 380),
+            window.setTimeout(() => {
+                this.paperElement.classList.remove('is-flipping');
+                this._drawPaperDoodles();
+                this.isFlipping = false;
+                this.flipTimers = [];
+            }, 860),
+        ];
     }
 
     _showSolution() {
@@ -722,14 +843,24 @@ class GameController {
         this.feedback.classList.toggle('error', !ok);
     }
 
-    _loop() {
-        requestAnimationFrame(() => this._loop());
-        const delta = this.clock.getDelta();
+    _startLoop() {
+        if (!this.renderer || this.rafId !== null || this.contextLost) return;
+        if (document.hidden) return;
+        if (this.clock) this.clock.getDelta();
+        this.rafId = requestAnimationFrame(() => this._loop());
+    }
 
-        // 轻微摆动动画
-        if (this.currentGroup) {
-            this.currentGroup.rotation.y = 0;
+    _stopLoop() {
+        if (this.rafId !== null) {
+            cancelAnimationFrame(this.rafId);
+            this.rafId = null;
         }
+    }
+
+    _loop() {
+        this.rafId = null;
+        if (!this.isActive || document.hidden || this.contextLost || !this.renderer) return;
+        const delta = Math.min(this.clock.getDelta(), 0.1);
 
         this.display3D.update(delta);
 
@@ -737,13 +868,14 @@ class GameController {
             this._flipToNextPuzzle();
         }
 
-        this._updateEquationLayout();
-
         this.renderer.render(this.scene, this.camera);
+        this.rafId = requestAnimationFrame(() => this._loop());
     }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
-    const game = new GameController();
-    game.init();
-});
+if (!(typeof __XHS_MINITOOL__ !== 'undefined' && __XHS_MINITOOL__)) {
+    window.addEventListener('DOMContentLoaded', () => {
+        const game = new GameController();
+        game.init();
+    });
+}

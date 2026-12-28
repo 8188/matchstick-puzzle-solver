@@ -142,7 +142,6 @@ table tr:hover {
     border-radius: var(--radius-sm);
     display: inline-flex;
     align-items: center;
-    gap: 2px;
     /* 减小间距 */
     white-space: nowrap;
     /* 强制不换行 */
@@ -154,6 +153,10 @@ table tr:hover {
     /* 防止撑破容器 */
     scrollbar-width: none;
     /* 隐藏滚动条(Firefox) */
+}
+
+.matchstick-equation > * + * {
+    margin-left: 2px;
 }
 
 /* 隐藏Webkit滚动条 */
@@ -178,7 +181,7 @@ svg.matchstick-digit {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
     /* 增加最小宽度，防止换行 */
-    gap: var(--spacing-sm);
+    grid-gap: var(--spacing-sm);
     padding: 0;
 }
 
@@ -190,10 +193,13 @@ svg.matchstick-digit {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 4px;
     border: 1px solid transparent;
     font-size: 1.2rem;
     overflow: hidden;
+}
+
+.result-item > * + * {
+    margin-top: 4px;
 }
 
 /* 恢复悬停浮动和手型光标 */
@@ -209,8 +215,11 @@ svg.matchstick-digit {
 .result-item-row {
     display: flex;
     align-items: center;
-    gap: var(--spacing-md);
     width: 100%;
+}
+
+.result-item-row > * + * {
+    margin-left: var(--spacing-md);
 }
 
 /* 方法徽章（显示在每个解的卡片右侧） */
@@ -267,7 +276,14 @@ svg.matchstick-digit {
 /* 模式选择器 */
 .mode-selector {
     display: flex;
-    gap: var(--spacing-md);
+}
+
+.mode-selector > .btn + .btn {
+    margin-left: var(--spacing-md);
+}
+
+.rule-char-list > * {
+    margin-right: 6px;
 }
 
 .mode-selector .btn {
@@ -323,6 +339,11 @@ svg.matchstick-digit {
 
     .mode-selector {
         flex-direction: column;
+    }
+
+    .mode-selector > .btn + .btn {
+        margin-left: 0;
+        margin-top: var(--spacing-sm);
     }
 
     .mode-selector .btn {

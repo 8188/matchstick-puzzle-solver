@@ -19,7 +19,6 @@ export class ModeSelector {
         const container = document.createElement('div');
         container.className = 'mode-selector';
         container.style.display = 'flex';
-        container.style.gap = 'var(--spacing-md)';
         container.style.flexWrap = 'wrap';
 
         this.modes.forEach(mode => {

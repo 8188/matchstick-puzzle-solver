@@ -5,6 +5,52 @@
 
 import { tokenizeEquation } from './tokenizer.js';
 
+/**
+ * 安全计算四则运算表达式（支持一元正负号、括号），不依赖 eval
+ * @param {string} s
+ * @returns {number}
+ */
+function evaluateArithmetic(s) {
+    let i = 0;
+    const parseFactor = () => {
+        const ch = s[i];
+        if (ch === '+') { i++; return parseFactor(); }
+        if (ch === '-') { i++; return -parseFactor(); }
+        if (ch === '(') {
+            i++;
+            const v = parseExpr();
+            if (s[i] !== ')') throw new Error('bad');
+            i++;
+            return v;
+        }
+        const start = i;
+        while (i < s.length && s[i] >= '0' && s[i] <= '9') i++;
+        if (i === start) throw new Error('bad');
+        return Number(s.slice(start, i));
+    };
+    const parseTerm = () => {
+        let v = parseFactor();
+        while (s[i] === '*' || s[i] === '/') {
+            const op = s[i++];
+            const r = parseFactor();
+            v = op === '*' ? v * r : v / r;
+        }
+        return v;
+    };
+    const parseExpr = () => {
+        let v = parseTerm();
+        while (s[i] === '+' || s[i] === '-') {
+            const op = s[i++];
+            const r = parseTerm();
+            v = op === '+' ? v + r : v - r;
+        }
+        return v;
+    };
+    const value = parseExpr();
+    if (i !== s.length) throw new Error('bad');
+    return value;
+}
+
 export class Evaluator {
     /**
      * 规范化输入，返回token数组
@@ -28,19 +74,22 @@ export class Evaluator {
      * @returns {string}
      */
     static tokensToExpression(tokens) {
-        const exprTokens = tokens
-            .filter(char => char !== ' ')
-            .map(char => {
-                if (char.startsWith('(') && char.endsWith(')H')) {
-                    const match = char.match(/\((\d+)\)H/);
-                    return match ? match[1] : char;
-                }
-                if (char === 'x' || char === '×') return '*';
-                if (char === '÷') return '/';
-                return char;
-            });
-
-        return exprTokens.join("").replace('=', '==');
+        let expr = '';
+        for (let i = 0; i < tokens.length; i++) {
+            const char = tokens[i];
+            if (char === ' ') continue;
+            if (char.length > 1 && char.startsWith('(') && char.endsWith(')H')) {
+                const match = char.match(/\((\d+)\)H/);
+                expr += match ? match[1] : char;
+            } else if (char === 'x' || char === '×') {
+                expr += '*';
+            } else if (char === '÷') {
+                expr += '/';
+            } else {
+                expr += char;
+            }
+        }
+        return expr.replace('=', '==');
     }
     /**
      * 计算并验证等式是否成立
@@ -64,7 +113,12 @@ export class Evaluator {
             // 允许=+和=-（用于等号后的正数/负数）
             // 允许表达式开头的+和-（如+2+3=5或-1+1=0）
             const normalized = expr.replace('==', '=');
-            
+
+            // 不允许连续的正负号（如 ++5、=--1）
+            if (/[+\-]{2,}/.test(normalized)) {
+                return false;
+            }
+
             // 临时移除有效的=+和=-模式，以及开头的+/-
             const withoutValidPatterns = normalized
                 .replace(/^[+\-]/, 'N')  // 移除开头的+/-
@@ -75,13 +129,14 @@ export class Evaluator {
                 return false;
             }
 
-            // 分割等式左右两边
-            const [left, right] = expr.split('==');
+            // 计算并验证
+            const eqIndex = normalized.indexOf('=');
+            const left = normalized.slice(0, eqIndex);
+            const right = normalized.slice(eqIndex + 1);
             if (!left || !right) return false;
 
-            // 计算并验证
-            const leftVal = eval(left);
-            const rightVal = eval(right);
+            const leftVal = evaluateArithmetic(left);
+            const rightVal = evaluateArithmetic(right);
             return Math.abs(leftVal - rightVal) < 0.0001;
         } catch (x) {
             return false;

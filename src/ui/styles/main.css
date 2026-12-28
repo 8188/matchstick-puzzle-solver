@@ -392,7 +392,10 @@ tbody tr:hover {
     /* 规则页面头部优化 */
     header {
         flex-wrap: wrap;
-        gap: var(--spacing-xs);
+    }
+
+    header > * {
+        margin: 2px;
     }
 
     /* 模式选择器和移动数选择器堆叠 */

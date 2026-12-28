@@ -4,7 +4,6 @@
  */
 
 import { Evaluator } from './evaluator.js';
-import { tokenizeEquation } from './tokenizer.js';
 
 export class MatchstickSolver {
     /**
@@ -14,8 +13,16 @@ export class MatchstickSolver {
     constructor(ruleManager, moveCount = 1) {
         this.ruleManager = ruleManager;
         this.moveCount = moveCount;
-        // 规则缓存（每次 solve 调用前重建）
+        // 规则缓存（规则对象变化时重建）
         this._rc = null;
+        this._rcSource = null;
+    }
+
+    _ensureRuleCache() {
+        const rules = this.ruleManager.getRules();
+        if (this._rc && this._rcSource === rules) return;
+        this._buildRuleCache();
+        this._rcSource = rules;
     }
 
     /**
@@ -58,17 +65,17 @@ export class MatchstickSolver {
     solve(equation, options = {}) {
         const { maxMutations = 10000, onProgress = null } = options;
 
-        // 重建规则缓存（支持运行时切换模式）
-        this._buildRuleCache();
+        // 规则缓存（规则对象未变化时复用，切换模式会换规则对象）
+        this._ensureRuleCache();
 
-        const normalize = (str) => str.replace(/ /g, '');
-        const originalNormalized = normalize(equation);
+        const originalNormalized = equation.replace(/ /g, '');
 
         // 获取所有可能的 tokenize 方式
         const tokenizeVariants = this.getAllTokenizeVariants(equation);
 
         // 边生成边验证：直接在各策略方法中检测有效解，避免堆积全量候选
         const solutionMap = new Map(); // normalized → {str, method}
+        const seen = new Set(); // 本次 solve 内已评估过的候选（按去空格后的字符串去重）
         let totalMutations = 0;
 
         // 移动2根时，先收集单根解集用于排除
@@ -77,9 +84,11 @@ export class MatchstickSolver {
             singleMoveSet = new Set();
             for (const arr of tokenizeVariants) {
                 const wrapped = this.wrapWithSpaces(arr);
-                for (const candidate of this._generateSingle(wrapped, arr)) {
-                    if (this.isQuickValid(candidate) && Evaluator.evaluate(candidate)) {
-                        singleMoveSet.add(normalize(candidate.join('')));
+                for (const { candidates } of this._strategiesSingle(wrapped, arr)) {
+                    for (const candidate of candidates) {
+                        if (this.isQuickValid(candidate) && Evaluator.evaluate(candidate)) {
+                            singleMoveSet.add(candidate.join('').replace(/ /g, ''));
+                        }
                     }
                 }
             }
@@ -94,17 +103,19 @@ export class MatchstickSolver {
             for (const { candidates, method } of strategies) {
                 for (const candidate of candidates) {
                     if (totalMutations >= maxMutations) break;
+                    const str = candidate.join('');
+                    const key = str.replace(/ /g, '');
+                    if (seen.has(key)) continue;
+                    seen.add(key);
                     totalMutations++;
 
-                    if (!this.isQuickValid(candidate)) continue;
-                    if (!Evaluator.evaluate(candidate)) continue;
-
-                    const key = normalize(candidate.join(''));
                     if (key === originalNormalized) continue;
                     if (singleMoveSet && singleMoveSet.has(key)) continue;
-                    if (!solutionMap.has(key)) {
-                        solutionMap.set(key, { str: candidate.join(''), method });
-                    }
+                    if (solutionMap.has(key)) continue;
+                    if (!this.isQuickValidString(key)) continue;
+                    if (!Evaluator.evaluate(candidate)) continue;
+
+                    solutionMap.set(key, { str, method });
                 }
                 if (totalMutations >= maxMutations) break;
             }
@@ -122,76 +133,62 @@ export class MatchstickSolver {
 
     /**
      * 获取等式的所有可能tokenize方式
-     * 用于处理类似 "111" 可以拆分为 ['11','1'] 或 ['1','11'] 的情况
+     * 处理连续 1 的不同分组（如 111 可拆为 ['11','1'] 或 ['1','11']），
+     * 相邻的单独 1 不允许共存（"11" 始终作为十进制数 11 整体处理）
      * @param {string} equation - 等式字符串
      * @returns {Array<Array<string>>}
      */
     getAllTokenizeVariants(equation) {
         const variants = [];
-        
-        // 默认tokenize（贪婪匹配11）
-        variants.push(tokenizeEquation(equation));
-        
-        // 检查是否包含连续的1（可能形成多个11）
-        // 例如 "111" 除了 ['11','1'] 还可以是 ['1','11']
-        const hasConsecutiveOnes = /1{2,}/.test(equation);
-        if (hasConsecutiveOnes) {
-            // 生成备选tokenize：优先匹配单个字符，延迟匹配11
-            const alternativeTokens = this.tokenizeAlternative(equation);
-            if (JSON.stringify(alternativeTokens) !== JSON.stringify(variants[0])) {
-                variants.push(alternativeTokens);
-            }
-        }
-        
-        return variants;
-    }
+        const MAX_VARIANTS = 8;
 
-    /**
-     * 备选tokenize策略：从右向左匹配11
-     * @param {string} equation - 等式字符串
-     * @returns {Array<string>}
-     */
-    tokenizeAlternative(equation) {
-        const tokens = [];
-        let i = 0;
-        
-        while (i < equation.length) {
-            // (11)H
-            if (equation.substring(i, i + 5) === '(11)H') {
-                tokens.push('(11)H');
-                i += 5;
-                continue;
+        const build = (i, tokens) => {
+            if (variants.length >= MAX_VARIANTS) return;
+            if (i >= equation.length) {
+                variants.push([...tokens]);
+                return;
             }
-            
-            // (数字)H
-            if (equation[i] === '(' && i + 3 < equation.length && 
+
+            if (equation.startsWith('(11)H', i)) {
+                tokens.push('(11)H');
+                build(i + 5, tokens);
+                tokens.pop();
+                return;
+            }
+
+            if (equation[i] === '(' && i + 3 < equation.length &&
                 equation[i + 2] === ')' && equation[i + 3] === 'H') {
                 tokens.push(equation.substring(i, i + 4));
-                i += 4;
-                continue;
+                build(i + 4, tokens);
+                tokens.pop();
+                return;
             }
-            
-            // 对于数字1，先看后面是否还有1，如果有就跳过当前，让后面组成11
-            if (equation[i] === '1' && i + 1 < equation.length && equation[i + 1] === '1') {
-                // 向前看：如果前一个token不是1，则当前1和下一个1组成11
-                // 但如果这会导致后面只剩一个1，则先放单个1
-                const nextNext = i + 2 < equation.length ? equation[i + 2] : '';
-                if (nextNext === '1') {
-                    // 有3个连续的1，先放单个1
-                    tokens.push('1');
-                    i++;
-                } else {
-                    // 只有2个连续的1，组成11
+
+            if (equation[i] === '1') {
+                // 优先合并 11，保持贪婪方案排在最前
+                if (equation[i + 1] === '1') {
                     tokens.push('11');
-                    i += 2;
+                    build(i + 2, tokens);
+                    tokens.pop();
                 }
-            } else {
-                tokens.push(equation[i]);
-                i++;
+                const prevIsSingleOne = tokens.length > 0 && tokens[tokens.length - 1] === '1';
+                const nextIsOne = equation[i + 1] === '1';
+                const nextNextIsOne = equation[i + 2] === '1';
+                if (!prevIsSingleOne && (!nextIsOne || nextNextIsOne)) {
+                    tokens.push('1');
+                    build(i + 1, tokens);
+                    tokens.pop();
+                }
+                return;
             }
-        }
-        
-        return tokens;
+
+            tokens.push(equation[i]);
+            build(i + 1, tokens);
+            tokens.pop();
+        };
+
+        build(0, []);
+        return variants;
     }
 
     /**
@@ -200,10 +197,22 @@ export class MatchstickSolver {
      * @returns {boolean}
      */
     isQuickValid(arr) {
-        const str = arr.join('');
+        return this.isQuickValidString(arr.join(''));
+    }
+
+    /**
+     * 快速验证表达式字符串是否可能有效（剪枝用）
+     * @param {string} raw - 表达式字符串
+     * @returns {boolean}
+     */
+    isQuickValidString(raw) {
+        const str = raw.indexOf(' ') === -1 ? raw : raw.replace(/ /g, '');
 
         // 必须包含等号
         if (!str.includes('=')) return false;
+
+        // 不允许连续的正负号（如 ++5、=--1）
+        if (/[+\-]{2,}/.test(str)) return false;
 
         // 临时移除有效的=+/=-模式及开头的+/-，再检测连续运算符
         const withoutValidPatterns = str
@@ -220,58 +229,6 @@ export class MatchstickSolver {
         if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
 
         return true;
-    }
-
-    /**
-     * 生成单根移动的所有候选（供内部使用）
-     * @param {Array<string>} wrapped - wrapWithSpaces 后的数组
-     * @param {Array<string>} raw    - 原始 token 数组（无空格包装）
-     * @returns {Iterable<Array<string>>}
-     */
-    *_generateSingle(wrapped, raw) {
-        const rc = this._rc;
-        // transforms
-        for (let i = 0; i < wrapped.length; i++) {
-            const targets = rc.trans.get(wrapped[i]);
-            if (!targets) continue;
-            for (const t of targets) {
-                const a = [...wrapped]; a[i] = t; yield a;
-            }
-        }
-        // moves (sub → add to existing / insert)
-        for (let i = 0; i < wrapped.length; i++) {
-            const subsArr = rc.subs.get(wrapped[i]);
-            if (!subsArr) continue;
-            for (const sub of subsArr) {
-                const a1 = [...wrapped]; a1[i] = sub;
-                // add to existing positions
-                for (let j = 0; j < a1.length; j++) {
-                    if (j === i) continue;
-                    const addsArr = rc.adds.get(a1[j]);
-                    if (!addsArr) continue;
-                    for (const ad of addsArr) {
-                        const a2 = [...a1]; a2[j] = ad; yield a2;
-                    }
-                }
-                // insert at new positions
-                for (const sp of rc.spaceAdds) {
-                    for (let ins = 0; ins <= a1.length; ins++) {
-                        const a2 = [...a1]; a2.splice(ins, 0, sp); yield a2;
-                    }
-                }
-            }
-        }
-        // multiCharTransforms (11 → 4 etc.)
-        const trans11 = rc.trans.get('11');
-        if (trans11) {
-            for (let i = 0; i < raw.length - 1; i++) {
-                if (raw[i] === '1' && raw[i + 1] === '1') {
-                    for (const t of trans11) {
-                        const a = [...raw]; a.splice(i, 2, t); yield a;
-                    }
-                }
-            }
-        }
     }
 
     /**

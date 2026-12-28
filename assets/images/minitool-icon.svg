@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="78%">
+      <stop offset="0%" stop-color="#184372"/>
+      <stop offset="42%" stop-color="#0b2340"/>
+      <stop offset="100%" stop-color="#050b16"/>
+    </radialGradient>
+    <radialGradient id="cyanGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#00c8ff" stop-opacity="0.30"/>
+      <stop offset="55%" stop-color="#00c8ff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#00c8ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="emberGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff9a4a" stop-opacity="0.55"/>
+      <stop offset="45%" stop-color="#ff5f20" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#ff5f20" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffebab"/>
+      <stop offset="42%" stop-color="#e2b067"/>
+      <stop offset="100%" stop-color="#9a5f27"/>
+    </linearGradient>
+    <radialGradient id="head" cx="42%" cy="32%" r="72%">
+      <stop offset="0%" stop-color="#ffe09a"/>
+      <stop offset="35%" stop-color="#ff8438"/>
+      <stop offset="76%" stop-color="#e13225"/>
+      <stop offset="100%" stop-color="#9e111c"/>
+    </radialGradient>
+    <g id="match">
+      <circle cx="68" cy="0" r="84" fill="url(#emberGlow)"/>
+      <rect x="-99" y="-17" width="204" height="44" rx="20" fill="#000000" opacity="0.42" transform="translate(5 10)"/>
+      <rect x="-100" y="-19" width="162" height="38" rx="17" fill="url(#wood)"/>
+      <rect x="-86" y="-12" width="132" height="6" rx="3" fill="#fff4cf" opacity="0.55"/>
+      <rect x="-95" y="11" width="144" height="6" rx="3" fill="#6d3b14" opacity="0.35"/>
+      <rect x="40" y="-27" width="57" height="54" rx="25" fill="url(#head)"/>
+      <ellipse cx="63" cy="-10" rx="15" ry="6" fill="#fff0c4" opacity="0.6"/>
+      <path d="M 31 20 Q 57 31 88 24" fill="none" stroke="#7f0d18" stroke-width="4" stroke-linecap="round" opacity="0.38"/>
+    </g>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+
+  <circle cx="512" cy="512" r="360" fill="url(#cyanGlow)"/>
+  <circle cx="512" cy="512" r="406" fill="none" stroke="#2ad4ff" stroke-width="2" opacity="0.14"/>
+  <circle cx="512" cy="512" r="378" fill="none" stroke="#39deff" stroke-width="5" stroke-linecap="round" stroke-dasharray="4 33" opacity="0.42"/>
+
+  <g fill="#45e4ff" opacity="0.55">
+    <circle cx="512" cy="106" r="5"/>
+    <circle cx="918" cy="512" r="5"/>
+    <circle cx="512" cy="918" r="5"/>
+    <circle cx="106" cy="512" r="5"/>
+  </g>
+
+  <g transform="translate(512 512) scale(1.22) translate(-512 -512)">
+    <use xlink:href="#match" transform="translate(512 250) scale(1.18 1)"/>
+    <use xlink:href="#match" transform="translate(512 512) scale(1.18 1)"/>
+    <use xlink:href="#match" transform="translate(512 774) rotate(180) scale(1.18 1)"/>
+    <use xlink:href="#match" transform="translate(388 384) rotate(-90)"/>
+    <use xlink:href="#match" transform="translate(636 384) rotate(90)"/>
+    <use xlink:href="#match" transform="translate(388 642) rotate(-90)"/>
+    <use xlink:href="#match" transform="translate(636 642) rotate(90)"/>
+  </g>
+</svg>

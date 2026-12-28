@@ -1,0 +1,320 @@
+html,
+body {
+    min-height: 100%;
+}
+
+body {
+    -webkit-text-size-adjust: 100%;
+}
+
+#app-shell.hidden,
+#solver-view.hidden,
+#rules-view.hidden,
+#view-game.hidden {
+    display: none !important;
+}
+
+.container {
+    padding: var(--spacing-md);
+    padding-top: calc(var(--spacing-md) + env(safe-area-inset-top));
+    padding-right: calc(var(--spacing-md) + env(safe-area-inset-right));
+    padding-bottom: calc(var(--spacing-md) + env(safe-area-inset-bottom));
+    padding-left: calc(var(--spacing-md) + env(safe-area-inset-left));
+}
+
+.app-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--spacing-md);
+    padding-bottom: var(--spacing-sm);
+    border-bottom: 2px solid var(--border-color);
+}
+
+.app-title,
+.rules-main-title {
+    font-size: 1.5rem;
+    letter-spacing: 2px;
+    text-shadow: 0 0 10px var(--text-primary);
+    margin: 0;
+}
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.header-actions > * + * {
+    margin-left: var(--spacing-sm);
+}
+
+.section-card {
+    margin-bottom: var(--spacing-md);
+}
+
+.section-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--spacing-sm);
+}
+
+.section-head h3 {
+    font-size: 0.9rem;
+    margin: 0;
+}
+
+.btn-small {
+    font-size: 0.75rem;
+    padding: 4px 8px;
+}
+
+.mode-selector-host {
+    margin-bottom: var(--spacing-sm);
+}
+
+.mode-selector-host .mode-selector {
+    flex-wrap: wrap;
+}
+
+.move-count-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: var(--spacing-sm);
+}
+
+.move-count-label {
+    font-size: 0.85rem;
+    font-family: 'matchstick', monospace;
+    opacity: 0.8;
+    margin-right: var(--spacing-sm);
+}
+
+.segmented {
+    display: inline-flex;
+    background: var(--bg-tertiary);
+    padding: 2px;
+    border: 1px solid var(--border-color);
+}
+
+.segmented > * + * {
+    margin-left: var(--spacing-xs);
+}
+
+.move-count-btn {
+    font-size: 0.75rem;
+    padding: 4px 12px;
+}
+
+.char-preview {
+    display: flex;
+    flex-wrap: wrap;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    padding: 4px;
+    min-height: 32px;
+    align-items: center;
+}
+
+.char-preview > span {
+    margin-right: 4px;
+}
+
+.input-title,
+.examples-title {
+    font-size: 0.9rem;
+    margin-bottom: var(--spacing-sm);
+}
+
+.input-row {
+    display: flex;
+    align-items: stretch;
+    flex-wrap: wrap;
+}
+
+.input-row > * {
+    margin: 0 var(--spacing-sm) var(--spacing-xs) 0;
+}
+
+.input-field {
+    flex: 1;
+    min-width: 200px;
+}
+
+.equation-preview {
+    flex: 1;
+    min-width: 200px;
+    padding: var(--spacing-sm);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.solve-btn {
+    height: 42px;
+    padding: 0 var(--spacing-lg);
+    font-size: 0.9rem;
+    white-space: nowrap;
+}
+
+.advanced-row {
+    margin-top: var(--spacing-xs);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.advanced-row > * {
+    margin-right: var(--spacing-sm);
+    margin-bottom: 2px;
+}
+
+.search-limit-label {
+    font-size: 0.78rem;
+    font-family: 'matchstick', 'Courier New', monospace;
+    opacity: 0.75;
+    white-space: nowrap;
+}
+
+#max-mutations {
+    width: 90px;
+    height: 28px;
+    text-align: center;
+}
+
+#filter-signed-btn {
+    font-size: 0.78rem;
+    padding: 3px 10px;
+    height: 28px;
+    min-height: unset;
+}
+
+.samples-list {
+    display: flex;
+    flex-wrap: wrap;
+    list-style: none;
+}
+
+.samples-list > * {
+    margin: 0 var(--spacing-sm) var(--spacing-xs) 0;
+}
+
+.app-footer {
+    margin-top: var(--spacing-md);
+    padding-top: var(--spacing-sm);
+    border-top: 1px solid var(--border-color);
+    text-align: center;
+    font-size: 0.7rem;
+    opacity: 0.5;
+    font-family: 'matchstick', 'Courier New', monospace;
+}
+
+.app-footer p {
+    margin: 0;
+}
+
+.intro-card {
+    text-align: center;
+    padding: var(--spacing-lg);
+}
+
+.intro-text {
+    margin: 0;
+    color: var(--text-secondary);
+}
+
+.table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.rules-page-title {
+    margin: 0 0 var(--spacing-sm) 0;
+    font-size: 0.9rem;
+}
+
+/* Game view */
+#view-game {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 100;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    text-shadow: none;
+    line-height: 1.4;
+}
+
+#view-game > #game-container {
+    min-height: 100%;
+}
+
+#view-game .game-header {
+    flex-wrap: wrap;
+}
+
+#view-game .game-title-row {
+    display: flex;
+    align-items: center;
+}
+
+#view-game .game-title-row h1 {
+    margin: 0 0 0 10px;
+    font-size: 22px;
+    color: var(--text);
+}
+
+#view-game #puzzle-instruction {
+    color: #3f3f3f;
+}
+
+#view-game #game-back {
+    padding: 4px 10px;
+    min-width: 40px;
+    line-height: 1.1;
+}
+
+#view-game .game-header .stats {
+    margin-top: 4px;
+}
+
+#game-ui {
+    padding-top: calc(24px + env(safe-area-inset-top));
+    padding-right: calc(24px + env(safe-area-inset-right));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    padding-left: calc(24px + env(safe-area-inset-left));
+}
+
+@media (max-width: 720px) {
+    #game-ui {
+        padding-top: calc(14px + env(safe-area-inset-top));
+        padding-right: calc(14px + env(safe-area-inset-right));
+        padding-bottom: calc(14px + env(safe-area-inset-bottom));
+        padding-left: calc(14px + env(safe-area-inset-left));
+    }
+
+    .app-title,
+    .rules-main-title {
+        font-size: 1.15rem;
+        letter-spacing: 1px;
+    }
+
+    .app-header {
+        flex-wrap: wrap;
+    }
+
+    .app-header > * + * {
+        margin-top: var(--spacing-xs);
+    }
+}
+
+[data-theme="dark"] body::before {
+    z-index: 50;
+}

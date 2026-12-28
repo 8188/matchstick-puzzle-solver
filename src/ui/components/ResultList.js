@@ -66,7 +66,8 @@ export class ResultList {
 
         // 顶部：SVG 等式显示 + 方法徽章
         const topRow = document.createElement('div');
-        topRow.style.cssText = 'display:flex;width:100%;align-items:center;gap:var(--spacing-sm);';
+        topRow.className = 'result-item-row';
+        topRow.style.cssText = 'display:flex;width:100%;align-items:center;';
 
         const svgDisplay = this.matchstickDisplay.createEquationDisplay(solutionStr, this.useHandwritten);
         topRow.appendChild(svgDisplay);

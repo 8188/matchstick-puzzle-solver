@@ -19,10 +19,12 @@ export class MatchstickDisplay3D {
         // 火柴棒尺寸参数
         this.stickWidth = 0.1;
         this.stickDepth = 0.12;
-        this.stickSegments = 10;
+        this.stickSegments = 4;
         this.headRadius = 0.11;
         this.unitScale = 0.03; // 将 SVG 坐标映射到 Three.js 世界坐标
         this._time = 0;
+        this._stickGeometryCache = new Map();
+        this._ownedResources = new Set();
 
         this.woodTexture = this._createWoodTexture();
         this.headTexture = this._createHeadTexture();
@@ -56,6 +58,20 @@ export class MatchstickDisplay3D {
             roughness: 0.96,
             metalness: 0.0,
         });
+
+        this.headCapGeometry = new THREE.SphereGeometry(this.headRadius * 0.62, 16, 16);
+        this.headNeckGeometry = new THREE.CylinderGeometry(this.headRadius * 0.58, this.headRadius * 0.26, this.headRadius * 1.6, 18);
+    }
+
+    _getStickGeometry(segLen) {
+        const key = segLen.toFixed(4);
+        let geo = this._stickGeometryCache.get(key);
+        if (!geo) {
+            geo = new THREE.BoxGeometry(this.stickWidth, segLen * 0.995, this.stickDepth);
+            this._stickGeometryCache.set(key, geo);
+            this._ownedResources.add(geo);
+        }
+        return geo;
     }
 
     _createWoodTexture() {
@@ -239,16 +255,15 @@ export class MatchstickDisplay3D {
         // 创建火柴棍体（窄长方体分段，便于后续弯曲）
         const stickRoot = new THREE.Group();
         const stickMaterial = this.baseStickMaterial.clone();
+        this._ownedResources.add(stickMaterial);
         const segCount = this.stickSegments;
         const segLen = length / segCount;
+        const stickGeometry = this._getStickGeometry(segLen);
         const segments = [];
 
         for (let i = 0; i < segCount; i++) {
             const t = (i + 0.5) / segCount; // 0尾 -> 1头
-            const box = new THREE.Mesh(
-                new THREE.BoxGeometry(this.stickWidth, segLen * 0.995, this.stickDepth),
-                stickMaterial
-            );
+            const box = new THREE.Mesh(stickGeometry, stickMaterial);
             box.position.y = -length * 0.5 + (i + 0.5) * segLen;
             box.userData.baseY = box.position.y;
             box.castShadow = true;
@@ -264,38 +279,38 @@ export class MatchstickDisplay3D {
         // 创建火柴头（非纯球形：球帽 + 圆台）
         const headMat = this.baseHeadMaterial.clone();
         const neckMat = this.baseHeadNeckMaterial.clone();
+        this._ownedResources.add(headMat);
+        this._ownedResources.add(neckMat);
         const head = new THREE.Group();
-        const headCap = new THREE.Mesh(
-            new THREE.SphereGeometry(this.headRadius * 0.62, 16, 16),
-            headMat
-        );
-        const headNeck = new THREE.Mesh(
-            new THREE.CylinderGeometry(this.headRadius * 0.58, this.headRadius * 0.26, this.headRadius * 1.6, 18),
-            neckMat
-        );
+        const headCap = new THREE.Mesh(this.headCapGeometry, headMat);
+        const headNeck = new THREE.Mesh(this.headNeckGeometry, neckMat);
         headCap.position.y = this.headRadius * 0.36;
         headNeck.position.y = -this.headRadius * 0.40;
         head.add(headNeck);
         head.add(headCap);
         head.quaternion.setFromUnitVectors(yAxis, dirNorm);
 
-        const ash = new THREE.Sprite(new THREE.SpriteMaterial({
+        const ashMaterial = new THREE.SpriteMaterial({
             map: this.ashTexture,
             transparent: true,
             opacity: 0,
             depthWrite: false,
             color: 0xffffff,
-        }));
-        ash.scale.set(0.20, 0.20, 0.20);
-
-        const flame = new THREE.Sprite(new THREE.SpriteMaterial({
+        });
+        const flameMaterial = new THREE.SpriteMaterial({
             map: this.flameTexture,
             transparent: true,
             opacity: 0,
             depthWrite: false,
             color: 0xffffff,
             blending: THREE.AdditiveBlending,
-        }));
+        });
+        this._ownedResources.add(ashMaterial);
+        this._ownedResources.add(flameMaterial);
+        const ash = new THREE.Sprite(ashMaterial);
+        ash.scale.set(0.20, 0.20, 0.20);
+
+        const flame = new THREE.Sprite(flameMaterial);
         flame.scale.set(0.18, 0.28, 0.18);
         
         // 火柴头放在线段终点，局部坐标下需要减去 center
@@ -642,6 +657,11 @@ export class MatchstickDisplay3D {
             this.scene.remove(this.equationRoot);
             this.equationRoot = null;
         }
+        for (const res of this._ownedResources) {
+            if (res && typeof res.dispose === 'function') res.dispose();
+        }
+        this._ownedResources.clear();
+        this._stickGeometryCache.clear();
         this.digitGroups = [];
         this.matchsticks = [];
     }

@@ -6,7 +6,9 @@
   "main": "src/ui/app.js",
   "scripts": {
     "test": "node test/test-solver.js",
-    "serve": "npx http-server -p 8080 -c-1"
+    "serve": "npx http-server -p 8080 -c-1",
+    "build:minitool": "node scripts/build-minitool.mjs",
+    "pack:minitool": "node scripts/build-minitool.mjs --zip"
   },
   "keywords": [
     "matchstick",
@@ -19,6 +21,7 @@
   "devDependencies": {
     "@capacitor/android": "^8.2.0",
     "@capacitor/cli": "^8.2.0",
-    "@capacitor/core": "^8.2.0"
+    "@capacitor/core": "^8.2.0",
+    "esbuild": "^0.28.2"
   }
 }

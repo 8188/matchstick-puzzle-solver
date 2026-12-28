@@ -328,7 +328,11 @@ export class I18n {
             // 不自动调用updatePageText，由各页面自己控制更新
             // this.updatePageText();
             // 保存到 localStorage
-            localStorage.setItem('matchstick-lang', lang);
+            try {
+                localStorage.setItem('matchstick-lang', lang);
+            } catch (e) {
+                // 存储不可用时忽略
+            }
         }
     }
 
@@ -420,7 +424,12 @@ export class I18n {
      * 从 localStorage 加载保存的语言设置
      */
     loadSavedLanguage() {
-        const saved = localStorage.getItem('matchstick-lang');
+        let saved = null;
+        try {
+            saved = localStorage.getItem('matchstick-lang');
+        } catch (e) {
+            saved = null;
+        }
         if (saved && this.translations[saved]) {
             this.currentLang = saved;
         }

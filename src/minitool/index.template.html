@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>火柴棒等式求解器</title>
+    <style>
+/*__INLINE_CSS__*/
+    </style>
+</head>
+
+<body>
+    <div id="app-shell">
+        <div class="container" id="solver-view">
+            <header class="app-header">
+                <h1 class="app-title">■ MATCHSTICK SOLVER</h1>
+                <div class="header-actions">
+                    <button id="open-game" class="btn btn-secondary" type="button" data-title-key="game3d" aria-label="3D Game">🎮</button>
+                    <button id="lang-toggle" class="btn btn-secondary" type="button" data-title-key="langToggle" aria-label="Switch language">🌐</button>
+                    <button id="theme-toggle" class="btn btn-secondary" type="button" data-title-key="themeToggle" aria-label="Switch theme">☀️</button>
+                </div>
+            </header>
+
+            <div class="card section-card">
+                <div class="section-head">
+                    <h3 class="mode-title">▸ MODE</h3>
+                    <button id="show-rules" class="btn btn-secondary btn-small" type="button">⚙ RULES</button>
+                </div>
+                <div id="mode-selector" class="mode-selector-host"></div>
+                <div class="move-count-row">
+                    <label class="move-count-label">移动火柴数:</label>
+                    <div id="move-count-selector" class="segmented">
+                        <button class="btn btn-primary move-count-btn" data-count="1" data-text-key="oneMatch" type="button">1根</button>
+                        <button class="btn btn-secondary move-count-btn" data-count="2" data-text-key="twoMatches" type="button">2根</button>
+                    </div>
+                </div>
+                <div id="char-preview" class="char-preview"></div>
+            </div>
+
+            <div class="card section-card">
+                <h3 class="input-title">▸ INPUT</h3>
+                <div class="input-row">
+                    <div class="input-field">
+                        <input type="text" id="equation" placeholder="8+3-4=0" autocomplete="off" aria-label="Equation">
+                    </div>
+                    <div id="equation-preview" class="equation-preview"></div>
+                    <button id="solve-btn" class="btn btn-primary solve-btn" type="button">▶ SOLVE</button>
+                </div>
+                <div class="advanced-row">
+                    <label class="search-limit-label">🔍 搜索上限:</label>
+                    <input type="number" id="max-mutations" min="1000" max="500000" step="1000" value="10000" inputmode="numeric">
+                    <button id="filter-signed-btn" class="btn btn-secondary btn-small" type="button">⚡ 过滤±解</button>
+                </div>
+            </div>
+
+            <div class="card section-card">
+                <h3 class="examples-title">▸ EXAMPLES</h3>
+                <ul id="samples" class="samples-list"></ul>
+            </div>
+
+            <div id="status" role="status" aria-live="polite">
+                <div class="card intro-card">
+                    <p class="intro-text">输入火柴棒等式，选择模式与移动根数，点击 SOLVE 开始求解。</p>
+                </div>
+            </div>
+
+            <footer class="app-footer">
+                <p>RETRO EDITION</p>
+            </footer>
+        </div>
+
+        <div class="container hidden" id="rules-view">
+            <header class="app-header">
+                <h1 class="rules-main-title">■ 转换规则</h1>
+                <div class="header-actions">
+                    <button id="rules-back" class="btn btn-secondary back-button" type="button" data-title-key="backButtonTitle" aria-label="Back">🔙</button>
+                </div>
+            </header>
+
+            <div class="card section-card">
+                <h3 class="rules-page-title">当前模式转换规则</h3>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr></tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <footer class="app-footer">
+                <p>RETRO EDITION</p>
+            </footer>
+        </div>
+    </div>
+
+    <div id="view-game" class="hidden">
+        <div id="game-container">
+            <canvas id="game-canvas"></canvas>
+            <div id="game-ui">
+                <header class="game-header">
+                    <div class="game-title-row">
+                        <button id="game-back" class="btn-secondary" type="button" data-title-key="backButtonTitle" aria-label="Back">🔙</button>
+                        <h1 id="game-title">🔥 火柴棒谜题挑战</h1>
+                    </div>
+                    <div class="stats">
+                        <span><span id="label-level">关卡</span>: <span id="level">1</span></span>
+                        <span><span id="label-score">分数</span>: <span id="score">0</span></span>
+                        <button id="lang-toggle-game" class="btn-secondary" type="button" title="Switch Language" aria-label="Switch language">🌐</button>
+                    </div>
+                </header>
+
+                <div id="puzzle-container">
+                    <div class="puzzle-info">
+                        <p id="puzzle-instruction">移动 <span id="move-count">1</span> 根火柴，使等式成立</p>
+                        <div class="puzzle-options">
+                            <label>
+                                <span id="label-mode">模式</span>：
+                                <select id="mode-select">
+                                    <option id="opt-mode-standard" value="standard">标准模式</option>
+                                    <option id="opt-mode-handwritten" value="handwritten">手写模式</option>
+                                </select>
+                            </label>
+                            <label>
+                                <span id="label-move">移动</span>：
+                                <select id="move-select">
+                                    <option id="opt-move-1" value="1">1 根</option>
+                                    <option id="opt-move-2" value="2">2 根</option>
+                                </select>
+                            </label>
+                            <label>
+                                <span id="label-difficulty">难度</span>：
+                                <select id="difficulty-select">
+                                    <option id="opt-diff-1" value="1">Lv1 三个个位数</option>
+                                    <option id="opt-diff-2" value="2">Lv2 1个两位数</option>
+                                    <option id="opt-diff-3" value="3">Lv3 2个两位数</option>
+                                    <option id="opt-diff-4" value="4">Lv4 3个两位数</option>
+                                    <option id="opt-diff-5" value="5">Lv5 四数参与运算</option>
+                                    <option id="opt-diff-6" value="6">Lv6 含1个三位数</option>
+                                    <option id="opt-diff-7" value="7">Lv7 四数参与运算（含两位数）</option>
+                                    <option id="opt-diff-8" value="8">Lv8 一个三位数（含两位数）</option>
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+                    <div id="equation-display"></div>
+                </div>
+
+                <div id="answer-section">
+                    <div class="input-group answer-row">
+                        <span id="answer-label" class="answer-label">你的答案：</span>
+                        <input type="text" id="answer-input" placeholder="例如: 1+2=3" autocomplete="off">
+                        <button id="submit-btn" class="btn-primary" type="button">提交答案</button>
+                        <button id="hint-btn" class="btn-secondary" type="button">💡 获取提示</button>
+                    </div>
+                    <p id="hint-text"></p>
+                </div>
+
+                <div id="feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+
+                <div class="controls">
+                    <button id="new-puzzle-btn" class="btn-secondary" type="button">🎲 新谜题</button>
+                    <button id="show-solution-btn" class="btn-secondary" type="button">👁️ 查看答案</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script defer src="./assets/three.min.js"></script>
+    <script defer src="./assets/vanta.cells.min.js"></script>
+    <script defer src="./assets/app.js"></script>
+</body>
+
+</html>

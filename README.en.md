@@ -20,18 +20,36 @@ A modern matchstick equation solver supporting both standard and handwritten mod
   - **Filter Signed Solutions**: Optionally filter out equations with signs (like `+5-3=2` or `5-3=+2`)
 - 📊 **Detailed Display**: Shows solving method, descriptions, and computation time
 - 🖼️ **SVG Display**: Beautiful vector matchstick display with realistic heads
+- 🧩 **Solver Improvements**: Safe arithmetic evaluation without `eval`, filtering of invalid consecutive signs, and updated handwritten rules and test cases
 - 🎮 **3D Game Page**: `game.html` includes match burning, paper-flip puzzle transition, and doodle-paper style interaction
 - 📦 **APK Packaging**: Supports Capacitor Android local packaging and GitHub Actions cloud packaging
+- 📱 **Xiaohongshu Minitool**: Single-page offline build with embedded cases and fonts, covering the solver, rules view, and 3D game page
+- 🎨 **Minitool Icon**: Includes a 1024×1024, 1:1 PNG icon ready for the creator platform
 
 ## Quick Start
 
 ```bash
-npm run serve
+pnpm install
+pnpm serve
 ```
 
 Then open `http://localhost:8080` in your browser.
 
 [Online address](https://8188.github.io/matchstick-puzzle-solver)
+
+## Xiaohongshu Minitool Build
+
+```bash
+# Compile static files to dist/minitool/
+pnpm build:minitool
+
+# Also create the uploadable dist/tool.zip (~200 KB)
+pnpm pack:minitool
+```
+
+- The package contains a single `index.html` plus local scripts and a font, following Xiaohongshu minitool offline and security restrictions (no external URLs, Workers, or `eval`).
+- `dist/` is build output and is ignored by `.gitignore`.
+- The minitool icon is [assets/images/minitool-icon.png](assets/images/minitool-icon.png), 1024×1024 PNG, 1:1.
 
 ## Project Structure
 
@@ -39,10 +57,15 @@ Then open `http://localhost:8080` in your browser.
 matchstick-puzzle-solver/
 ├── src/
 │   ├── core/              # Core solving modules
+│   ├── data/              # Embedded puzzle data for offline minitool
+│   ├── lib/               # Local Three.js / Vanta.js
+│   ├── minitool/          # Minitool single-page entry and template
 │   ├── modes/             # Mode definitions (standard, handwritten)
 │   ├── ui/                # UI layer
-│   └── utils/             # Utility modules
-├── assets/                # Assets (fonts, images, music)
+│   ├── utils/             # Utility modules
+│   └── workers/           # Solver worker
+├── scripts/               # Minitool build and validation script
+├── assets/                # Assets (fonts, images, music, minitool icon)
 ├── doc/                   # Documentation
 ├── test/                  # Test files
 ├── index.html             # Solver main page
@@ -59,9 +82,9 @@ matchstick-puzzle-solver/
 ## Testing
 
 ```bash
+pnpm test
+# or run directly
 node test/test-solver.js
-# or use npm
-npm test
 ```
 
 ## 📋 TODO List
