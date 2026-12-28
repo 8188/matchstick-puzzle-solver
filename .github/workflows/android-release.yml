@@ -9,6 +9,8 @@ on:
 jobs:
   build-signed-release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -119,4 +121,4 @@ jobs:
             - Includes latest puzzle solver features and UI improvements.
           files: ./artifacts/*.apk
         env:
-          GITHUB_TOKEN: ${{ secrets.GH_PAT }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
