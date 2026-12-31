@@ -1,4 +1,5 @@
 import { MatchstickDisplay3D } from './MatchstickDisplay3D.js';
+import { PuzzleGenerator } from './PuzzleGenerator.js';
 import { MatchstickSolver } from '../../core/solver.js';
 import { RuleManager } from '../../core/rules.js';
 import { StandardMode } from '../../modes/standard.js';
@@ -30,6 +31,7 @@ export class GameController {
         this.moveSelect = document.getElementById('move-select');
         this.difficultySelect = document.getElementById('difficulty-select');
         this.currentGroup = null;
+        this._equationRect = null;
         this.equationZ = 0.2;
         this.isBurning = false;
         this.isFlipping = false;
@@ -148,8 +150,22 @@ export class GameController {
     _updateEquationLayout() {
         if (!this.currentGroup) return;
 
-        const rect = this.equationDisplay.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return;
+        let rect = this._equationRect;
+        if (!this.isFlipping || !rect) {
+            const measured = this.equationDisplay.getBoundingClientRect();
+            if (measured.width <= 0 || measured.height <= 0) return;
+            rect = {
+                left: measured.left,
+                top: measured.top,
+                right: measured.right,
+                bottom: measured.bottom,
+                width: measured.width,
+                height: measured.height,
+            };
+            if (!this.isFlipping) {
+                this._equationRect = rect;
+            }
+        }
         const isNarrow = rect.width < 560;
         const sidePaddingPx = isNarrow ? 6 : 12;
 
@@ -158,42 +174,33 @@ export class GameController {
         const worldCenter = this._screenToWorldAtZ(centerX, centerY, this.equationZ);
         this.currentGroup.position.copy(worldCenter);
 
-        const worldLeft = this._screenToWorldAtZ(rect.left, centerY, this.equationZ);
-        const worldRight = this._screenToWorldAtZ(rect.right, centerY, this.equationZ);
         const worldTop = this._screenToWorldAtZ(centerX, rect.top, this.equationZ);
         const worldBottom = this._screenToWorldAtZ(centerX, rect.bottom, this.equationZ);
-        const targetWidth = worldRight.distanceTo(worldLeft) * 0.9;
+        const leftAnchor = this._screenToWorldAtZ(rect.left + sidePaddingPx, centerY, this.equationZ);
+        const rightAnchor = this._screenToWorldAtZ(rect.right - sidePaddingPx, centerY, this.equationZ);
         const targetHeight = worldTop.distanceTo(worldBottom) * 0.72;
+        const availableWidth = Math.max(0.0001, rightAnchor.x - leftAnchor.x);
 
-        const baseSize = this.currentGroup.userData.baseSize;
-        if (baseSize && baseSize.x > 0 && baseSize.y > 0) {
-            const scaleX = targetWidth / baseSize.x;
-            const scaleY = targetHeight / baseSize.y;
-            const minScale = isNarrow ? 0.18 : 0.35;
-            const s = Math.max(minScale, Math.min(scaleX, scaleY, 2.8));
-            this.currentGroup.scale.setScalar(s);
+        // 固定基准缩放：所有题目共用同一套尺寸，不再随题面长度/字符包围盒忽大忽小
+        const display = this.display3D;
+        const referenceHeight = (70 - 10) * display.unitScale + display.stickWidth * 2;
+        const referenceWidth = 9 * display.spacing;
+        const heightScale = targetHeight / referenceHeight;
+        const widthScale = availableWidth / referenceWidth;
+        const s = Math.max(isNarrow ? 0.16 : 0.32, Math.min(heightScale, widthScale, 2.6));
+        this.currentGroup.scale.setScalar(s);
 
-            // 使用当前包围盒进行“真实左对齐”，确保从 puzzle 左侧开始
-            const leftAnchor = this._screenToWorldAtZ(rect.left + sidePaddingPx, centerY, this.equationZ);
-            const rightAnchor = this._screenToWorldAtZ(rect.right - sidePaddingPx, centerY, this.equationZ);
+        // 固定缩放后左对齐；只有封面超出右边界时才按真实宽度收缩
+        let box = new THREE.Box3().setFromObject(this.currentGroup);
+        this.currentGroup.position.x += leftAnchor.x - box.min.x;
 
-            let box = new THREE.Box3().setFromObject(this.currentGroup);
-            let dx = leftAnchor.x - box.min.x;
-            this.currentGroup.position.x += dx;
-
-            // 二次自适应：左对齐后若仍超出右边界，继续缩小
+        box = new THREE.Box3().setFromObject(this.currentGroup);
+        const currentWidth = Math.max(0.0001, box.max.x - box.min.x);
+        if (currentWidth > availableWidth) {
+            const fit = (availableWidth / currentWidth) * 0.985;
+            this.currentGroup.scale.setScalar(Math.max(0.14, this.currentGroup.scale.x * fit));
             box = new THREE.Box3().setFromObject(this.currentGroup);
-            const availableWidth = Math.max(0.0001, rightAnchor.x - leftAnchor.x);
-            const currentWidth = Math.max(0.0001, box.max.x - box.min.x);
-            if (currentWidth > availableWidth) {
-                const fit = (availableWidth / currentWidth) * 0.985;
-                const fitScale = Math.max(0.14, this.currentGroup.scale.x * fit);
-                this.currentGroup.scale.setScalar(fitScale);
-
-                box = new THREE.Box3().setFromObject(this.currentGroup);
-                dx = leftAnchor.x - box.min.x;
-                this.currentGroup.position.x += dx;
-            }
+            this.currentGroup.position.x += leftAnchor.x - box.min.x;
         }
     }
 
@@ -390,14 +397,28 @@ export class GameController {
         this.camera = new THREE.PerspectiveCamera(45, this.width / this.height, 0.1, 100);
         this.camera.position.set(0, 0.25, 8.0);
         this.camera.lookAt(0, 0, 0);
+        this.camera.updateMatrixWorld();
 
-        const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+        const ambient = new THREE.AmbientLight(0xffffff, 0.2);
         this.scene.add(ambient);
-        const dir = new THREE.DirectionalLight(0xffffff, 0.8);
-        dir.position.set(2, 3, 2);
-        this.scene.add(dir);
+        const hemi = new THREE.HemisphereLight(0xfff4e2, 0x24324a, 0.5);
+        this.scene.add(hemi);
+        const key = new THREE.DirectionalLight(0xfff2dc, 0.95);
+        key.position.set(2.5, 3.5, 4);
+        this.scene.add(key);
+        const rim = new THREE.DirectionalLight(0x8fc8ff, 0.6);
+        rim.position.set(-3, 1.5, -2);
+        this.scene.add(rim);
 
         this.display3D = new MatchstickDisplay3D(this.scene, 'standard');
+
+        this._onPointerMoveBound = (event) => {
+            const w = Math.max(1, window.innerWidth);
+            const h = Math.max(1, window.innerHeight);
+            this.display3D.setPointer((event.clientX / w) * 2 - 1, (event.clientY / h) * 2 - 1);
+        };
+        window.addEventListener('pointermove', this._onPointerMoveBound, { passive: true });
+        document.addEventListener('mouseleave', () => this.display3D.setPointer(0, 0));
 
         this._onResizeBound = () => this._onResize();
         window.addEventListener('resize', this._onResizeBound);
@@ -415,6 +436,7 @@ export class GameController {
         this.ruleManager.registerMode(HandwrittenMode.getName(), new HandwrittenMode().build());
         this.ruleManager.switchMode(StandardMode.getName());
         this.solver = new MatchstickSolver(this.ruleManager, 1);
+        this.puzzleGenerator = new PuzzleGenerator(this.solver, this.ruleManager);
     }
 
     _loadCases() {
@@ -440,133 +462,24 @@ export class GameController {
         }
     }
 
-    _numberLengthsFromEquation(eq) {
-        const plain = String(eq).replace(/\((\d+)\)H/g, '$1');
-        const nums = plain.match(/\d+/g) || [];
-        return nums.map(n => n.length);
-    }
-
-    _matchDifficulty(eq, level) {
-        const lengths = this._numberLengthsFromEquation(eq);
-        const two = lengths.filter(n => n === 2).length;
-        const three = lengths.filter(n => n === 3).length;
-
-        switch (Number(level)) {
-            case 1: return lengths.length === 3 && lengths.every(n => n === 1);
-            case 2: return lengths.length === 3 && two === 1;
-            case 3: return lengths.length === 3 && two === 2;
-            case 4: return lengths.length === 3 && two === 3;
-            case 5: return lengths.length === 4;
-            case 6: return lengths.length >= 3 && three === 1;
-            case 7: return lengths.length === 4 && two >= 1;
-            case 8: return lengths.length >= 3 && three === 1 && two >= 1;
-            default: return true;
-        }
-    }
-
-    _randInt(min, max) {
-        return Math.floor(Math.random() * (max - min + 1)) + min;
-    }
-
-    _randByLen(len) {
-        if (len <= 1) return String(this._randInt(0, 9));
-        if (len === 2) return String(this._randInt(10, 99));
-        return String(this._randInt(100, 999));
-    }
-
-    _generateLengthsByDifficulty(level) {
-        switch (Number(level)) {
-            case 1: return [1, 1, 1];
-            case 2: return [2, 1, 1];
-            case 3: return [2, 2, 1];
-            case 4: return [2, 2, 2];
-            case 5: return [1, 1, 1, 1];
-            case 6: return [3, 1, 1];
-            case 7: return [2, 1, 1, 1];
-            case 8: return [3, 2, 1];
-            default: return [1, 1, 1];
-        }
-    }
-
-    _generateRandomEquation(level) {
-        const lens = this._generateLengthsByDifficulty(level);
-        const ops = ['+', '-'];
-
-        if (Number(level) === 5 || Number(level) === 7) {
-            const a = this._randByLen(lens[0]);
-            const b = this._randByLen(lens[1]);
-            const c = this._randByLen(lens[2]);
-            const d = this._randByLen(lens[3]);
-            const op1 = ops[this._randInt(0, ops.length - 1)];
-            const op2 = ops[this._randInt(0, ops.length - 1)];
-            return `${a}${op1}${b}${op2}${c}=${d}`;
-        }
-
-        const shuffled = [...lens].sort(() => Math.random() - 0.5);
-        const a = this._randByLen(shuffled[0]);
-        const b = this._randByLen(shuffled[1]);
-        const c = this._randByLen(shuffled[2]);
-        const op = ops[this._randInt(0, ops.length - 1)];
-        return `${a}${op}${b}=${c}`;
-    }
-
-    _toHandwrittenMixed(eq) {
-        const map = { '0': '(0)H', '1': '(1)H', '4': '(4)H', '6': '(6)H', '7': '(7)H', '9': '(9)H' };
-        return String(eq).replace(/[014679]/g, (d) => (Math.random() < 0.35 ? map[d] : d));
-    }
-
     _preparePuzzleSync(excludeEq = null) {
-        const pool = this.casePools[this.currentMode] || [];
+        if (!this.puzzleGenerator) return null;
 
-        // 先从题库随机挑符合难度和移动根数的
-        const candidates = pool.filter(p =>
-            (p.moves || 1) === this.currentMoveCount &&
-            this._matchDifficulty(p.eq, this.currentDifficulty)
-        );
-        for (let i = candidates.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
-        }
+        const generated = this.puzzleGenerator.generate({
+            mode: this.currentMode,
+            moveCount: this.currentMoveCount,
+            difficulty: this.currentDifficulty,
+            pool: this.casePools[this.currentMode] || [],
+            excludeEq,
+        });
+        if (!generated) return null;
 
-        for (const puzzle of candidates) {
-            if (!puzzle?.eq) continue;
-            if (excludeEq && puzzle.eq === excludeEq) continue;
-            if (Evaluator.evaluate(tokenizeEquation(puzzle.eq))) continue;
-
-            this.solver.moveCount = this.currentMoveCount;
-            const solutions = this.solver.solve(puzzle.eq, { maxMutations: 12000 }).solutions || [];
-            if (solutions.length > 0) {
-                return {
-                    puzzle,
-                    solutions,
-                    solutionSet: new Set(solutions.map(s => this._normalizeEquationString(s.str || s.solution || s))),
-                };
-            }
-        }
-
-        // 再动态生成随机题（保证不是固定题）
-        for (let i = 0; i < 320; i++) {
-            let eq = this._generateRandomEquation(this.currentDifficulty);
-            if (this.currentMode === 'handwritten') {
-                eq = this._toHandwrittenMixed(eq);
-            }
-            if (!eq || (excludeEq && eq === excludeEq)) continue;
-            if (!this._matchDifficulty(eq, this.currentDifficulty)) continue;
-            if (Evaluator.evaluate(tokenizeEquation(eq))) continue;
-
-            const puzzle = { eq, moves: this.currentMoveCount };
-            this.solver.moveCount = this.currentMoveCount;
-            const solutions = this.solver.solve(eq, { maxMutations: 14000 }).solutions || [];
-            if (solutions.length > 0) {
-                return {
-                    puzzle,
-                    solutions,
-                    solutionSet: new Set(solutions.map(s => this._normalizeEquationString(s.str || s.solution || s))),
-                };
-            }
-        }
-
-        return null;
+        const solutions = generated.solutions || [];
+        return {
+            puzzle: generated.puzzle,
+            solutions,
+            solutionSet: new Set(solutions.map(s => this._normalizeEquationString(s.str || s.solution || s))),
+        };
     }
 
     _scheduleNextPuzzlePreparation() {
@@ -733,8 +646,6 @@ export class GameController {
         const group = this.display3D.createEquation3D(this.currentPuzzle.eq);
         this.scene.add(group);
         this.currentGroup = group;
-        const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
-        this.currentGroup.userData.baseSize = size;
         this._updateEquationLayout();
 
         // 后台准备下一题（保证有解）
@@ -809,8 +720,9 @@ export class GameController {
             }, 380),
             window.setTimeout(() => {
                 this.paperElement.classList.remove('is-flipping');
-                this._drawPaperDoodles();
                 this.isFlipping = false;
+                this._updateEquationLayout();
+                this._drawPaperDoodles();
                 this.flipTimers = [];
             }, 860),
         ];

@@ -2,7 +2,7 @@
 
 [🇨🇳 中文](#) | [🇬🇧 English](./README.en.md)
 
-**Version: v0.7**
+**Version: v0.8**
 
 ---
 

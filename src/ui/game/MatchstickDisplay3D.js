@@ -22,9 +22,16 @@ export class MatchstickDisplay3D {
         this.stickSegments = 4;
         this.headRadius = 0.11;
         this.unitScale = 0.03; // 将 SVG 坐标映射到 Three.js 世界坐标
+        this.spacing = 1.25;
         this._time = 0;
         this._stickGeometryCache = new Map();
         this._ownedResources = new Set();
+        this._pointer = { x: 0, y: 0, smoothX: 0, smoothY: 0 };
+        this._tmpVec = new THREE.Vector3();
+        this._tmpVec2 = new THREE.Vector3();
+        this.burnLight = new THREE.PointLight(0xff8a3d, 0, 2.8, 2);
+        this.burnLight.position.set(0, 0, 1);
+        this.scene.add(this.burnLight);
 
         this.woodTexture = this._createWoodTexture();
         this.headTexture = this._createHeadTexture();
@@ -346,6 +353,8 @@ export class MatchstickDisplay3D {
             burnDelay: 0,
             burnStarted: false,
             burnCompleted: false,
+            burnRate: 0.30 + Math.random() * 0.08,
+            burnSeed: Math.random() * Math.PI * 2,
             baseHeadPos: head.position.clone(),
             baseStickQuat: stickRoot.quaternion.clone(),
             bendAxis,
@@ -378,7 +387,7 @@ export class MatchstickDisplay3D {
         const tokens = tokenizeEquation(equation);
         
         let offsetX = 0;
-        const spacing = 1.15; // 字符间距
+        const spacing = this.spacing;
         
         for (let token of tokens) {
             let displayToken = token.replace('*', 'x');
@@ -390,13 +399,13 @@ export class MatchstickDisplay3D {
                     const digit2 = this.createDigit3D(isHandwritten ? '(1)H' : '1');
                     
                     digit1.position.x = offsetX;
-                    digit2.position.x = offsetX + 0.52;
+                    digit2.position.x = offsetX + spacing;
                     
                     container.add(digit1);
                     container.add(digit2);
                     this.digitGroups.push(digit1, digit2);
                     
-                    offsetX += 1.05;
+                    offsetX += spacing * 2;
                 } else {
                     const digitGroup = this.createDigit3D(displayToken);
                     digitGroup.position.x = offsetX;
@@ -405,7 +414,7 @@ export class MatchstickDisplay3D {
                     offsetX += spacing;
                 }
             } else {
-                offsetX += spacing * 0.3;
+                offsetX += spacing * 0.35;
             }
         }
         
@@ -502,6 +511,8 @@ export class MatchstickDisplay3D {
             THREE.MathUtils.lerp(0.62, 0.12, p)
         );
         stickMat.roughness = THREE.MathUtils.lerp(0.78, 0.95, p);
+        const emberGlow = Math.sin(Math.PI * p) * 0.55;
+        stickMat.emissive.setRGB(0.42 * emberGlow, 0.12 * emberGlow, 0.02 * emberGlow);
 
         // 火柴头发光 -> 炭化
         headMat.color.setRGB(
@@ -564,22 +575,49 @@ export class MatchstickDisplay3D {
 
         // 火苗沿火柴从头向尾移动
         const flamePos = ud.head.position.clone().add(ud.burnAxis.clone().multiplyScalar(-ud.segmentLength * 0.35));
-        const flicker = 0.8 + Math.sin(this._time * 28 + ud.sideBias * 20) * 0.12;
+        const seed = ud.burnSeed || 0;
+        const flicker = 0.82
+            + Math.sin(this._time * 27 + seed) * 0.13
+            + Math.sin(this._time * 41 + seed * 2.3) * 0.06;
+        const sway = Math.sin(this._time * 16 + seed * 1.7) * 0.018;
         ud.flame.position.copy(flamePos);
-        ud.flame.position.x += Math.sin(this._time * 17 + ud.sideBias * 8) * 0.012;
-        ud.flame.position.y += 0.10 + Math.sin(this._time * 22 + ud.outBias * 12) * 0.01;
-        ud.flame.material.opacity = (1.0 - p * 0.85) * 0.9;
-        ud.flame.scale.set(0.16 * flicker, 0.28 * flicker, 0.16);
+        ud.flame.position.x += sway;
+        ud.flame.position.y += 0.11 + Math.sin(this._time * 21 + seed * 0.7) * 0.015;
+        ud.flame.material.opacity = (1.0 - p * 0.82) * 0.95;
+        ud.flame.scale.set(0.18 * flicker, 0.32 * flicker, 0.18);
 
-        // 灰烬
-        const ashP = THREE.MathUtils.clamp((p - 0.40) / 0.60, 0, 1);
-        ud.ash.material.opacity = ashP * 0.85;
-        ud.ash.scale.setScalar(0.12 + ashP * 0.24);
-        ud.ash.position.copy(flamePos).add(new THREE.Vector3(0, 0.02, 0.06));
+        // 灰烬（轻微飘散）
+        const ashP = THREE.MathUtils.clamp((p - 0.35) / 0.65, 0, 1);
+        ud.ash.material.opacity = ashP * 0.88;
+        ud.ash.scale.setScalar(0.12 + ashP * 0.26);
+        ud.ash.position.copy(flamePos).add(new THREE.Vector3(
+            Math.sin(this._time * 3.2 + seed) * 0.025 * ashP,
+            0.03 + ashP * (0.06 + Math.sin(this._time * 2.4 + seed) * 0.03),
+            0.06
+        ));
+    }
+
+    setPointer(nx, ny) {
+        this._pointer.x = THREE.MathUtils.clamp(Number(nx) || 0, -1, 1);
+        this._pointer.y = THREE.MathUtils.clamp(Number(ny) || 0, -1, 1);
     }
 
     update(delta) {
         this._time += delta;
+
+        // 鼠标/触摸视差：轻微倾斜，增加立体感
+        const p = this._pointer;
+        const ease = Math.min(1, delta * 4.5);
+        p.smoothX += (p.x - p.smoothX) * ease;
+        p.smoothY += (p.y - p.smoothY) * ease;
+        if (this.equationRoot) {
+            this.equationRoot.rotation.y = p.smoothX * 0.055;
+            this.equationRoot.rotation.x = p.smoothY * 0.035;
+        }
+
+        let activeCount = 0;
+        const glowCenter = this._tmpVec.set(0, 0, 0);
+
         for (const matchstick of this.matchsticks) {
             const ud = matchstick.userData;
             if (!ud.burning) continue;
@@ -596,37 +634,61 @@ export class MatchstickDisplay3D {
                 ud.flame.material.opacity = 0.85;
             }
 
-            ud.burnProgress = Math.min(1, ud.burnProgress + delta * 0.24);
+            ud.burnProgress = Math.min(1, ud.burnProgress + delta * ud.burnRate);
             this._applyBurnVisual(matchstick);
 
             if (ud.burnProgress >= 1) {
                 ud.burning = false;
                 ud.burnCompleted = true;
+            } else {
+                activeCount++;
+                ud.flame.getWorldPosition(this._tmpVec2);
+                glowCenter.add(this._tmpVec2);
             }
+        }
+
+        const lightTarget = activeCount > 0
+            ? Math.min(1.8, 0.7 + activeCount * 0.045) * (0.86 + Math.sin(this._time * 30) * 0.14)
+            : 0;
+        this.burnLight.intensity += (lightTarget - this.burnLight.intensity) * Math.min(1, delta * 8);
+        if (activeCount > 0) {
+            glowCenter.multiplyScalar(1 / activeCount);
+            this.burnLight.position.lerp(glowCenter, Math.min(1, delta * 6));
         }
     }
 
     /**
-     * 所有火柴头同时点燃
+     * 所有火柴头同时点燃（带轻微错峰）
      * @returns {THREE.Vector3|null} 所有火柴头中心世界坐标（用于纸张燃烧起点）
      */
     igniteAll() {
         if (!this.matchsticks.length) return null;
 
         const center = new THREE.Vector3();
+        const positions = [];
+        let minX = Infinity;
+        let maxX = -Infinity;
         let count = 0;
 
         this.matchsticks.forEach(matchstick => {
             const ud = matchstick.userData;
             const headWorld = ud.head.getWorldPosition(new THREE.Vector3());
+            positions.push(headWorld);
             center.add(headWorld);
+            minX = Math.min(minX, headWorld.x);
+            maxX = Math.max(maxX, headWorld.x);
             count++;
+        });
 
+        const spanX = Math.max(0.001, maxX - minX);
+        this.matchsticks.forEach((matchstick, index) => {
+            const ud = matchstick.userData;
+            const wave = (positions[index].x - minX) / spanX;
             ud.burning = true;
             ud.burnStarted = false;
             ud.burnCompleted = false;
             ud.burnProgress = 0;
-            ud.burnDelay = 0;
+            ud.burnDelay = wave * 0.36 + Math.random() * 0.12;
 
             ud.stickSegments.forEach(seg => {
                 seg.visible = true;
@@ -640,8 +702,10 @@ export class MatchstickDisplay3D {
             ud.flame.material.opacity = 0;
             ud.ash.material.opacity = 0;
         });
+        this.burnLight.position.copy(center.multiplyScalar(1 / Math.max(1, count)));
+        this.burnLight.intensity = 0;
 
-        return count > 0 ? center.multiplyScalar(1 / count) : null;
+        return count > 0 ? center : null;
     }
 
     areAllBurned() {
@@ -657,6 +721,7 @@ export class MatchstickDisplay3D {
             this.scene.remove(this.equationRoot);
             this.equationRoot = null;
         }
+        this.burnLight.intensity = 0;
         for (const res of this._ownedResources) {
             if (res && typeof res.dispose === 'function') res.dispose();
         }
