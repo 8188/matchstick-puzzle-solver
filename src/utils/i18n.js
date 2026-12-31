@@ -3,6 +3,8 @@
  * 管理中英文语言切换
  */
 
+import { getBrowserStorage, setBrowserStorage } from './browserStorage.js';
+
 export class I18n {
     constructor() {
         this.currentLang = 'zh'; // 默认中文
@@ -327,12 +329,8 @@ export class I18n {
             this.currentLang = lang;
             // 不自动调用updatePageText，由各页面自己控制更新
             // this.updatePageText();
-            // 保存到 localStorage
-            try {
-                localStorage.setItem('matchstick-lang', lang);
-            } catch (e) {
-                // 存储不可用时忽略
-            }
+            // 保存到 localStorage（小工具构建中该模块被替换为空实现）
+            setBrowserStorage('matchstick-lang', lang);
         }
     }
 
@@ -424,12 +422,7 @@ export class I18n {
      * 从 localStorage 加载保存的语言设置
      */
     loadSavedLanguage() {
-        let saved = null;
-        try {
-            saved = localStorage.getItem('matchstick-lang');
-        } catch (e) {
-            saved = null;
-        }
+        const saved = getBrowserStorage('matchstick-lang');
         if (saved && this.translations[saved]) {
             this.currentLang = saved;
         }

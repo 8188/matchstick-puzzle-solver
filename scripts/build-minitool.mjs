@@ -43,6 +43,10 @@ function scanDisallowed(rel, content) {
         ['navigator.geolocation', /\bnavigator\.geolocation\b/],
         ['serviceWorker.register', /serviceWorker\.register/],
         ['requestFullscreen', /requestFullscreen\s*\(/],
+        ['localStorage', /\blocalStorage\b/],
+        ['sessionStorage', /\bsessionStorage\b/],
+        ['indexedDB', /\bindexedDB\b/],
+        ['document.cookie', /\bdocument\.cookie\b/],
     ];
     for (const [name, re] of checks) {
         if (re.test(content)) fail(`${rel} contains disallowed API: ${name}`);
@@ -65,6 +69,9 @@ async function bundleApp() {
             setup(buildApi) {
                 buildApi.onResolve({ filter: /solverWorkerClient\.js$/ }, () => ({
                     path: path.join(ROOT, 'src/minitool/solverWorkerStub.js'),
+                }));
+                buildApi.onResolve({ filter: /browserStorage\.js$/ }, () => ({
+                    path: path.join(ROOT, 'src/minitool/browserStorageStub.js'),
                 }));
             },
         }],
@@ -260,6 +267,15 @@ async function main() {
     if (/(^|[^-\w])gap\s*:/.test(css)) fail('Built CSS still contains flex/grid gap');
     if (/\binset\s*:/.test(css)) fail('Built CSS still contains inset');
     if (/url\(\s*['"]?https?:/i.test(css)) fail('Built CSS references external URL');
+    for (const m of css.matchAll(/env\(safe-area-inset-(top|right|bottom|left)[^)]*\)/g)) {
+        const before = css.slice(0, m.index);
+        const guarded = new RegExp(`var\\(--safe-area-inset-${m[1]},\\s*$`).test(before);
+        if (!guarded) fail(`Built CSS contains unguarded safe-area env(): ${m[0]}`);
+    }
+    if (/backdrop-filter/.test(css)) {
+        if (!/-webkit-backdrop-filter\s*:/.test(css)) fail('Built CSS missing -webkit-backdrop-filter prefix');
+        if (!/@supports/.test(css)) fail('Built CSS missing @supports fallback for backdrop-filter');
+    }
 
     const files = collectFiles(OUT_DIR);
     for (const rel of files) {

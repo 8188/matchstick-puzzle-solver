@@ -6,6 +6,7 @@ import { StandardMode } from '../../modes/standard.js';
 import { HandwrittenMode } from '../../modes/handwritten.js';
 import { Evaluator } from '../../core/evaluator.js';
 import { tokenizeEquation } from '../../core/tokenizer.js';
+import { normalizeInputForMode, humanizeHandwrittenEquation } from '../../core/handwritten-input.js';
 import { I18n } from '../../utils/i18n.js';
 import casesData from '../../data/cases.js';
 
@@ -15,6 +16,7 @@ export class GameController {
     constructor() {
         this.canvas = document.getElementById('game-canvas');
         this.container = document.getElementById('game-container');
+        this.viewGame = document.getElementById('view-game');
         this.equationDisplay = document.getElementById('equation-display');
         this.paperElement = document.getElementById('puzzle-container');
         this.answerInput = document.getElementById('answer-input');
@@ -46,6 +48,16 @@ export class GameController {
         this._initializing = false;
         this.rafId = null;
         this.contextLost = false;
+        this.contextRecoveryTimer = null;
+        this.fallbackMode = false;
+        this.vantaUnavailable = false;
+        this.qualityTier = 0;
+        this._frameWarmup = 0;
+        this._frameSampleTime = 0;
+        this._frameSamples = 0;
+        this._vantaContextLostBound = null;
+        this.layoutSyncRaf = null;
+        this.layoutSyncTimers = [];
         this.flipTimers = [];
         this.i18n = new I18n();
         this.i18n.loadSavedLanguage();
@@ -111,7 +123,11 @@ export class GameController {
             this.langToggleBtn.setAttribute('aria-label', this._t('langToggle'));
         }
         this._updateInstruction();
-        this._updateEquationLayout();
+        if (this.fallbackMode && this.currentPuzzle) {
+            this._renderFallbackEquation(this.currentPuzzle.eq);
+        } else {
+            this._updateEquationLayout();
+        }
     }
 
     _normalizeEquationString(eq) {
@@ -148,7 +164,7 @@ export class GameController {
     }
 
     _updateEquationLayout() {
-        if (!this.currentGroup) return;
+        if (this.fallbackMode || !this.currentGroup || !this.display3D) return;
 
         let rect = this._equationRect;
         if (!this.isFlipping || !rect) {
@@ -220,13 +236,12 @@ export class GameController {
     }
 
     _initVantaBackground() {
+        if (this.fallbackMode || this.vantaUnavailable) return;
         if (!window.THREE || !window.VANTA || !window.VANTA.CELLS) return;
-        if (this.vantaEffect) {
-            this.vantaEffect.destroy();
-            this.vantaEffect = null;
-        }
+        this._destroyVanta();
 
         try {
+            const scale = this._getVantaScale();
             this.vantaEffect = window.VANTA.CELLS({
                 el: this.container || document.body,
                 mouseControls: true,
@@ -234,18 +249,79 @@ export class GameController {
                 gyroControls: false,
                 minHeight: 200,
                 minWidth: 200,
-                scale: 1,
-                scaleMobile: 1,
+                scale,
+                scaleMobile: scale,
                 color1: 0x008c8c,
                 color2: 0xf2e735,
                 size: 1.5,
                 speed: 1,
                 backgroundColor: 0x060b16,
             });
+            const canvas = this.vantaEffect
+                && this.vantaEffect.renderer
+                && this.vantaEffect.renderer.domElement;
+            if (canvas) {
+                this._vantaContextLostBound = (event) => {
+                    if (event && event.preventDefault) event.preventDefault();
+                    this.vantaUnavailable = true;
+                    this._destroyVanta();
+                };
+                canvas.addEventListener('webglcontextlost', this._vantaContextLostBound, false);
+            }
         } catch (err) {
             console.warn('Vanta CELLS init failed:', err);
             this.vantaEffect = null;
         }
+    }
+
+    _destroyVanta() {
+        if (this._vantaContextLostBound && this.vantaEffect
+            && this.vantaEffect.renderer && this.vantaEffect.renderer.domElement) {
+            this.vantaEffect.renderer.domElement.removeEventListener(
+                'webglcontextlost',
+                this._vantaContextLostBound,
+                false
+            );
+        }
+        this._vantaContextLostBound = null;
+        if (this.vantaEffect) {
+            try { this.vantaEffect.destroy(); } catch (e) { /* ignore */ }
+            this.vantaEffect = null;
+        }
+    }
+
+    _getVantaScale() {
+        const dpr = window.devicePixelRatio || 1;
+        const maxDpr = this.qualityTier >= 1 ? 1 : 1.5;
+        const maxPixels = this.qualityTier >= 1 ? 1000000 : 2000000;
+        const w = Math.max(200, (this.container && this.container.offsetWidth) || window.innerWidth || 1);
+        const h = Math.max(200, (this.container && this.container.offsetHeight) || window.innerHeight || 1);
+        const desired = Math.max(0.5, Math.min(dpr, maxDpr, Math.sqrt(maxPixels / (w * h))));
+        return Math.max(1, dpr / desired);
+    }
+
+    _resizeVanta() {
+        if (!this.vantaEffect) return;
+        const scale = this._getVantaScale();
+        if (this.vantaEffect.options) {
+            this.vantaEffect.options.scale = scale;
+            this.vantaEffect.options.scaleMobile = scale;
+        }
+        if (typeof this.vantaEffect.resize === 'function') {
+            this.vantaEffect.resize();
+        }
+    }
+
+    _pauseVanta() {
+        if (!this.vantaEffect || !this.vantaEffect.req) return;
+        window.cancelAnimationFrame(this.vantaEffect.req);
+        this.vantaEffect.req = null;
+    }
+
+    _resumeVanta() {
+        if (!this.vantaEffect || this.vantaEffect.req) return;
+        this.vantaEffect.prevNow = 0;
+        this.vantaEffect.req = window.requestAnimationFrame(this.vantaEffect.animationLoop);
     }
 
     _initPaperDoodles() {
@@ -335,26 +411,62 @@ export class GameController {
         }, delay);
     }
 
+    _renderFallbackEquation(eq) {
+        if (!this.equationDisplay) return;
+        this.equationDisplay.textContent = '';
+        const wrap = document.createElement('div');
+        wrap.className = 'fallback-equation';
+        const note = document.createElement('div');
+        note.className = 'fallback-note';
+        note.textContent = this.i18n.getCurrentLanguage() === 'zh'
+            ? '当前为简化文字视图（3D 画面不可用）'
+            : 'Simple text view (3D view unavailable)';
+        const value = document.createElement('div');
+        value.className = 'fallback-equation-text';
+        value.textContent = String(eq || '');
+        wrap.appendChild(note);
+        wrap.appendChild(value);
+        this.equationDisplay.appendChild(wrap);
+    }
+
+    _enterFallbackMode() {
+        if (this.fallbackMode) return;
+        this.fallbackMode = true;
+        this._stopLoop();
+        this._stopBurnSfx();
+        this._destroyVanta();
+        if (this.contextRecoveryTimer) {
+            window.clearTimeout(this.contextRecoveryTimer);
+            this.contextRecoveryTimer = null;
+        }
+        this.contextLost = false;
+        if (this.renderer) {
+            try { this.renderer.dispose(); } catch (e) { /* ignore */ }
+            this.renderer = null;
+        }
+        if (this.canvas) this.canvas.style.display = 'none';
+        if (this.feedback) this.feedback.classList.add('hidden');
+        this.currentGroup = null;
+        this.isBurning = false;
+        if (this.currentPuzzle) {
+            this._renderFallbackEquation(this.currentPuzzle.eq);
+        }
+    }
+
     init() {
         if (this._initialized || this._initializing) return;
         this._initializing = true;
-        if (!window.THREE) {
-            this._initializing = false;
-            this._showFeedback(this.i18n.getCurrentLanguage() === 'zh' ? '3D 引擎加载失败，请刷新重试' : 'Failed to load 3D engine', false);
-            return;
-        }
-        this.clock = new THREE.Clock();
-        try {
-            this._setupThree();
-        } catch (err) {
-            console.warn('WebGL init failed:', err);
-            if (this.renderer) {
-                try { this.renderer.dispose(); } catch (e) { /* ignore */ }
+        if (window.THREE) {
+            this.clock = new THREE.Clock();
+            try {
+                this._setupThree();
+            } catch (err) {
+                console.warn('WebGL init failed:', err);
+                this._enterFallbackMode();
             }
-            this.renderer = null;
-            this._initializing = false;
-            this._showFeedback(this.i18n.getCurrentLanguage() === 'zh' ? '当前设备不支持 3D 图形，请返回使用求解器' : 'WebGL is not available on this device', false);
-            return;
+        } else {
+            console.warn('THREE unavailable, using simplified view');
+            this._enterFallbackMode();
         }
         this._setupRules();
         this._bindUI();
@@ -363,21 +475,24 @@ export class GameController {
         this.currentMoveCount = Number(this.moveSelect?.value || 1);
         this.currentDifficulty = Number(this.difficultySelect?.value || 1);
         this.ruleManager.switchMode(this.currentMode);
-        this.display3D.mode = this.currentMode;
+        if (this.display3D) this.display3D.mode = this.currentMode;
         this._applyI18n();
         this._loadCases();
         this._initialized = true;
         this._initializing = false;
         this.isActive = true;
         this._loadPuzzle();
-        this._initVantaBackground();
-        this._startLoop();
+        if (!this.fallbackMode) {
+            this._initVantaBackground();
+            this._startLoop();
+        }
     }
 
     _applyRendererSize() {
         if (!this.renderer) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-        const maxPixels = 2000000;
+        const dprCap = this.qualityTier >= 2 ? 0.85 : (this.qualityTier >= 1 ? 1 : 1.5);
+        const maxPixels = this.qualityTier >= 2 ? 1000000 : (this.qualityTier >= 1 ? 1200000 : 2000000);
+        const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
         const budgetDpr = Math.sqrt(maxPixels / Math.max(1, this.width * this.height));
         this.renderer.setPixelRatio(Math.max(0.5, Math.min(dpr, budgetDpr)));
         this.renderer.setSize(this.width, this.height);
@@ -412,16 +527,32 @@ export class GameController {
 
         this.display3D = new MatchstickDisplay3D(this.scene, 'standard');
 
-        this._onPointerMoveBound = (event) => {
-            const w = Math.max(1, window.innerWidth);
-            const h = Math.max(1, window.innerHeight);
-            this.display3D.setPointer((event.clientX / w) * 2 - 1, (event.clientY / h) * 2 - 1);
-        };
-        window.addEventListener('pointermove', this._onPointerMoveBound, { passive: true });
-        document.addEventListener('mouseleave', () => this.display3D.setPointer(0, 0));
-
         this._onResizeBound = () => this._onResize();
         window.addEventListener('resize', this._onResizeBound);
+        this._onLayoutScrollBound = () => this._scheduleEquationLayoutSync();
+        if (this.viewGame) {
+            this.viewGame.addEventListener('scroll', this._onLayoutScrollBound, { passive: true });
+        }
+        window.addEventListener('scroll', this._onLayoutScrollBound, { passive: true, capture: true });
+        document.addEventListener('scroll', this._onLayoutScrollBound, { passive: true, capture: true });
+        this._onVisualViewportBound = (event) => {
+            if (event && event.type === 'resize') {
+                this._syncEquationLayoutWithFocusBurst();
+            } else {
+                this._scheduleEquationLayoutSync();
+            }
+        };
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', this._onVisualViewportBound, { passive: true });
+            window.visualViewport.addEventListener('scroll', this._onVisualViewportBound, { passive: true });
+        }
+        this._onViewportFocusBound = (event) => {
+            if (event && event.target === this.answerInput) {
+                this._syncEquationLayoutWithFocusBurst();
+            }
+        };
+        document.addEventListener('focusin', this._onViewportFocusBound, true);
+        document.addEventListener('focusout', this._onViewportFocusBound, true);
         this._onVisibilityChangeBound = () => this._onVisibilityChange();
         document.addEventListener('visibilitychange', this._onVisibilityChangeBound);
         this._onContextLostBound = (event) => this._onContextLost(event);
@@ -518,7 +649,7 @@ export class GameController {
             this.modeSelect.addEventListener('change', () => {
                 this.currentMode = this.modeSelect.value === 'handwritten' ? 'handwritten' : 'standard';
                 this.ruleManager.switchMode(this.currentMode);
-                this.display3D.mode = this.currentMode;
+                if (this.display3D) this.display3D.mode = this.currentMode;
                 this.nextPreparedPuzzle = null;
                 this._loadPuzzle();
             });
@@ -542,26 +673,71 @@ export class GameController {
         }
     }
 
+    _clearLayoutSyncTimers() {
+        if (this.layoutSyncRaf !== null) {
+            window.cancelAnimationFrame(this.layoutSyncRaf);
+            this.layoutSyncRaf = null;
+        }
+        if (this.layoutSyncTimers.length) {
+            this.layoutSyncTimers.forEach((id) => window.clearTimeout(id));
+            this.layoutSyncTimers = [];
+        }
+    }
+
+    _syncEquationLayout() {
+        if (!this.isActive || this.fallbackMode || this.contextLost) return;
+        if (!this.currentGroup || !this.display3D) return;
+        this._updateEquationLayout();
+    }
+
+    _scheduleEquationLayoutSync() {
+        if (!this.isActive || this.fallbackMode) return;
+        if (this.layoutSyncRaf !== null) return;
+        if (typeof window.requestAnimationFrame !== 'function') {
+            this._syncEquationLayout();
+            return;
+        }
+        this.layoutSyncRaf = window.requestAnimationFrame(() => {
+            this.layoutSyncRaf = null;
+            this._syncEquationLayout();
+        });
+    }
+
+    _syncEquationLayoutWithFocusBurst() {
+        if (!this.isActive || this.fallbackMode) return;
+        this._clearLayoutSyncTimers();
+        this._scheduleEquationLayoutSync();
+        [80, 200, 400, 650, 900].forEach((delay) => {
+            this.layoutSyncTimers.push(window.setTimeout(() => {
+                this._syncEquationLayout();
+            }, delay));
+        });
+    }
+
     _onResize() {
-        if (!this.renderer || !this.isActive || this.contextLost) return;
         this.width = window.innerWidth;
         this.height = window.innerHeight;
+        if (this.fallbackMode) {
+            this._scheduleDoodleRedraw();
+            return;
+        }
+        if (!this.renderer || !this.isActive || this.contextLost) return;
         this._applyRendererSize();
         this.camera.aspect = this.width / this.height;
         this.camera.updateProjectionMatrix();
         this._updateEquationLayout();
         this._scheduleDoodleRedraw();
-        if (this.vantaEffect && this.vantaEffect.resize) {
-            this.vantaEffect.resize();
-        }
+        this._resizeVanta();
     }
 
     _onVisibilityChange() {
-        if (!this._initialized || !this.renderer) return;
+        if (!this._initialized) return;
         if (document.hidden) {
             this._stopLoop();
             this._stopBurnSfx();
-        } else if (this.isActive && !this.contextLost) {
+            this._pauseVanta();
+        } else if (this.isActive && !this.contextLost && !this.fallbackMode) {
+            this._resumeVanta();
             this._startLoop();
         }
     }
@@ -571,13 +747,27 @@ export class GameController {
         this.contextLost = true;
         this._stopLoop();
         this._stopBurnSfx();
+        this._pauseVanta();
         this._showFeedback(this.i18n.getCurrentLanguage() === 'zh' ? '3D 画面已暂停，正在尝试恢复…' : '3D view paused, restoring…', false);
+        if (this.contextRecoveryTimer) window.clearTimeout(this.contextRecoveryTimer);
+        this.contextRecoveryTimer = window.setTimeout(() => {
+            this.contextRecoveryTimer = null;
+            if (this.contextLost && this.isActive && !this.fallbackMode) {
+                this._enterFallbackMode();
+            }
+        }, 2500);
     }
 
     _onContextRestored() {
+        if (this.contextRecoveryTimer) {
+            window.clearTimeout(this.contextRecoveryTimer);
+            this.contextRecoveryTimer = null;
+        }
+        if (this.fallbackMode) return;
         this.contextLost = false;
         if (!this.isActive) return;
         this._onResize();
+        this._resumeVanta();
         if (this.feedback) this.feedback.classList.add('hidden');
         this._startLoop();
     }
@@ -587,6 +777,10 @@ export class GameController {
         this.isActive = false;
         this._stopLoop();
         this._stopBurnSfx();
+        if (this.contextRecoveryTimer) {
+            window.clearTimeout(this.contextRecoveryTimer);
+            this.contextRecoveryTimer = null;
+        }
         if (this.doodleResizeTimer) {
             window.clearTimeout(this.doodleResizeTimer);
             this.doodleResizeTimer = null;
@@ -597,10 +791,9 @@ export class GameController {
             this.isFlipping = false;
             if (this.paperElement) this.paperElement.classList.remove('is-flipping');
         }
-        if (this.vantaEffect) {
-            try { this.vantaEffect.destroy(); } catch (e) { /* ignore */ }
-            this.vantaEffect = null;
-        }
+        if (this.fallbackMode) this.isBurning = false;
+        this._clearLayoutSyncTimers();
+        this._destroyVanta();
     }
 
     resume() {
@@ -610,14 +803,20 @@ export class GameController {
         }
         if (this.isActive) return;
         this.isActive = true;
+        if (this.fallbackMode) {
+            this._scheduleDoodleRedraw(0);
+            return;
+        }
         this._onResize();
-        if (!this.vantaEffect) this._initVantaBackground();
+        if (!this.vantaEffect && !this.vantaUnavailable) this._initVantaBackground();
         this._scheduleDoodleRedraw(0);
         this._startLoop();
     }
 
     _loadPuzzle({ redrawDoodles = true } = {}) {
-        this.display3D.clear();
+        if (this.display3D && !this.fallbackMode) {
+            this.display3D.clear();
+        }
         this.isBurning = false;
         this._stopBurnSfx();
         this.feedback.classList.add('hidden');
@@ -642,11 +841,16 @@ export class GameController {
         this.moveCountEl.textContent = this.currentMoveCount;
         this._updateInstruction();
 
-        // render equation in 3D
-        const group = this.display3D.createEquation3D(this.currentPuzzle.eq);
-        this.scene.add(group);
-        this.currentGroup = group;
-        this._updateEquationLayout();
+        if (this.fallbackMode || !this.display3D) {
+            this.currentGroup = null;
+            this._renderFallbackEquation(this.currentPuzzle.eq);
+        } else {
+            // render equation in 3D
+            const group = this.display3D.createEquation3D(this.currentPuzzle.eq);
+            this.scene.add(group);
+            this.currentGroup = group;
+            this._updateEquationLayout();
+        }
 
         // 后台准备下一题（保证有解）
         this._scheduleNextPuzzlePreparation();
@@ -654,6 +858,7 @@ export class GameController {
         this.answerInput.value = '';
         this.answerInput.placeholder = this._t('gameAnswerPlaceholder');
         this.answerInput.focus();
+        this._syncEquationLayoutWithFocusBurst();
     }
 
     _submit() {
@@ -664,7 +869,7 @@ export class GameController {
             return;
         }
 
-        const normalizedInput = ans.replace(/[x×]/g, '*');
+        const normalizedInput = normalizeInputForMode(ans, this.currentMode);
         const tokens = tokenizeEquation(normalizedInput);
         const legals = this.ruleManager.getRules().legals || this.ruleManager.getLegals();
         const illegal = tokens.some(t => !legals.includes(t));
@@ -704,9 +909,19 @@ export class GameController {
         this.isBurning = true;
 
         this._showFeedback(this._t('gameCorrectBurning'), true);
+        this._scheduleNextPuzzlePreparation();
+        if (this.fallbackMode || !this.display3D) {
+            this._stopBurnSfx();
+            this.flipTimers = [
+                window.setTimeout(() => {
+                    this.flipTimers = [];
+                    this._loadPuzzle();
+                }, 900),
+            ];
+            return;
+        }
         this.display3D.igniteAll();
         this._startBurnSfx();
-        this._scheduleNextPuzzlePreparation();
     }
 
     _flipToNextPuzzle() {
@@ -735,7 +950,11 @@ export class GameController {
         }
         const first = this._solutions[0];
         const s = first.str || first.solution || first;
-        this.answerInput.value = this._normalizeEquationString(s).replace(/\*/g, 'x');
+        let answer = this._normalizeEquationString(s).replace(/\*/g, 'x');
+        if (this.currentMode === 'handwritten') {
+            answer = humanizeHandwrittenEquation(answer);
+        }
+        this.answerInput.value = answer;
         this.hintText.textContent = this._t('gameSolutionPrefix') + this._methodDescription(first.method);
     }
 
@@ -756,7 +975,7 @@ export class GameController {
     }
 
     _startLoop() {
-        if (!this.renderer || this.rafId !== null || this.contextLost) return;
+        if (this.fallbackMode || !this.renderer || this.rafId !== null || this.contextLost) return;
         if (document.hidden) return;
         if (this.clock) this.clock.getDelta();
         this.rafId = requestAnimationFrame(() => this._loop());
@@ -769,10 +988,45 @@ export class GameController {
         }
     }
 
+    _recordFrameTiming(rawDelta) {
+        if (this.qualityTier >= 2) return;
+        if (this._frameWarmup < 30) {
+            this._frameWarmup++;
+            return;
+        }
+        this._frameSampleTime += rawDelta;
+        this._frameSamples++;
+        if (this._frameSamples >= 90) {
+            const avg = this._frameSampleTime / this._frameSamples;
+            this._frameSamples = 0;
+            this._frameSampleTime = 0;
+            if (avg > 0.04) this._degradeQuality();
+        }
+    }
+
+    _degradeQuality() {
+        if (this.qualityTier >= 2 || this.fallbackMode) return;
+        this.qualityTier++;
+        this._frameWarmup = 30;
+        this._frameSamples = 0;
+        this._frameSampleTime = 0;
+        this._applyRendererSize();
+        if (this.qualityTier >= 2) {
+            this._destroyVanta();
+            if (this.display3D && this.display3D.setEffectsEnabled) {
+                this.display3D.setEffectsEnabled(false);
+            }
+        } else {
+            this._resizeVanta();
+        }
+    }
+
     _loop() {
         this.rafId = null;
-        if (!this.isActive || document.hidden || this.contextLost || !this.renderer) return;
-        const delta = Math.min(this.clock.getDelta(), 0.1);
+        if (!this.isActive || document.hidden || this.contextLost || this.fallbackMode || !this.renderer) return;
+        const rawDelta = this.clock.getDelta();
+        const delta = Math.min(rawDelta, 0.1);
+        this._recordFrameTiming(rawDelta);
 
         this.display3D.update(delta);
 

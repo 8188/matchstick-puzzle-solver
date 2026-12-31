@@ -66,8 +66,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    backdrop-filter: blur(var(--blur));
-    background: var(--card);
+    background: rgba(255, 251, 243, 0.94);
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 14px 18px;
@@ -198,12 +197,20 @@ body {
 }
 
 #answer-section {
-    backdrop-filter: blur(var(--blur));
-    background: var(--card);
+    background: rgba(255, 251, 243, 0.94);
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 10px 12px;
     box-shadow: var(--shadow);
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .game-header,
+    #answer-section {
+        background: var(--card);
+        -webkit-backdrop-filter: blur(var(--blur));
+        backdrop-filter: blur(var(--blur));
+    }
 }
 
 .input-group {

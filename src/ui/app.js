@@ -13,6 +13,8 @@ import { ModeSelector } from './components/ModeSelector.js';
 import { ResultList } from './components/ResultList.js';
 import { I18n } from '../utils/i18n.js';
 import { createSolverWorker } from './solverWorkerClient.js';
+import { getBrowserStorage, setBrowserStorage } from '../utils/browserStorage.js';
+import { normalizeInputForMode, humanizeHandwrittenEquation } from '../core/handwritten-input.js';
 
 const MATCH_COUNTS = {
     '0': 6, '1': 2, '2': 5, '3': 5, '4': 4, '5': 5, '6': 6, '7': 3, '8': 7, '9': 6,
@@ -21,12 +23,8 @@ const MATCH_COUNTS = {
 };
 
 const safeStorage = {
-    get(key) {
-        try { return localStorage.getItem(key); } catch (e) { return null; }
-    },
-    set(key, value) {
-        try { localStorage.setItem(key, value); } catch (e) { /* 忽略 */ }
-    }
+    get: getBrowserStorage,
+    set: setBrowserStorage,
 };
 
 export class App {
@@ -61,11 +59,11 @@ export class App {
             ['6+4=4', 2, 1],
         ];
 
-        // 手写模式示例（涵盖所有()H字符和多种运算符）
+        // 手写模式示例（直接输入普通数字，按手写模式识别）
         this.handwrittenExamples = [
-            '(1)H+(4)H=5',
-            '(0)H+(6)H=(9)H',
-            '2*3=(9)H',
+            '1+4=6',
+            '0+6=9',
+            '2*3=9',
         ];
 
         this.init();
@@ -331,7 +329,10 @@ export class App {
             li.style.cssText = 'padding: 6px 10px; border: 1px solid var(--border-color); background: var(--bg-tertiary); cursor: pointer;';
             
             // 使用SVG显示
-            const svgDisplay = this.matchstickDisplay.createEquationDisplay(equation, this.currentMode === 'handwritten');
+            const displayEquation = this.currentMode === 'handwritten'
+                ? normalizeInputForMode(equation, 'handwritten')
+                : equation;
+            const svgDisplay = this.matchstickDisplay.createEquationDisplay(displayEquation, this.currentMode === 'handwritten');
             li.appendChild(svgDisplay);
             li.addEventListener('click', () => this.loadSample(equation));
             
@@ -398,7 +399,8 @@ export class App {
 
         previewContainer.innerHTML = '';
         
-        if (!equation) {
+        const displayEquation = normalizeInputForMode(equation, this.currentMode);
+        if (!displayEquation) {
             previewContainer.style.opacity = '0.5';
             previewContainer.textContent = '预览';
             return;
@@ -407,7 +409,7 @@ export class App {
         previewContainer.style.opacity = '1';
         
         // 所有模式都使用SVG显示
-        const display = this.matchstickDisplay.createEquationDisplay(equation, this.currentMode === 'handwritten');
+        const display = this.matchstickDisplay.createEquationDisplay(displayEquation, this.currentMode === 'handwritten');
         display.style.transform = 'scale(1)';
         previewContainer.appendChild(display);
     }
@@ -418,8 +420,11 @@ export class App {
     loadSample(equation) {
         const equationInput = document.querySelector("#equation");
         if (equationInput) {
-            equationInput.value = equation;
-            this.updateEquationPreview(equation);
+            const value = this.currentMode === 'handwritten'
+                ? humanizeHandwrittenEquation(equation)
+                : equation;
+            equationInput.value = value;
+            this.updateEquationPreview(value);
         }
     }
 
@@ -494,10 +499,11 @@ export class App {
         // 使用 requestIdleCallback 或 setTimeout 让出主线程
         await new Promise(resolve => setTimeout(resolve, 10));
         
-        const isOK = Evaluator.evaluate(equation);
+        const solveEquation = normalizeInputForMode(equation, this.currentMode);
+        const isOK = Evaluator.evaluate(solveEquation);
         const startTime = performance.now();
 
-        const workerSolve = await this._solveInWorker(equation);
+        const workerSolve = await this._solveInWorker(solveEquation);
         if (workerSolve && workerSolve.stale) return;
 
         let result;
@@ -507,7 +513,7 @@ export class App {
             duration = workerSolve.duration.toFixed(2);
         } else {
             // 使用用户设定的搜索上限（Worker 不可用时同步回退）
-            result = this.solver.solve(equation, { maxMutations: this.maxMutations });
+            result = this.solver.solve(solveEquation, { maxMutations: this.maxMutations });
             duration = (performance.now() - startTime).toFixed(2);
         }
 
@@ -525,7 +531,7 @@ export class App {
             console.log('总变换数:', result.totalMutations);
         }
         
-        this.renderResults(equation, isOK, result, duration);
+        this.renderResults(solveEquation, isOK, result, duration);
     }
 
     /**

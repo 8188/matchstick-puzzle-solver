@@ -26,7 +26,6 @@ export class MatchstickDisplay3D {
         this._time = 0;
         this._stickGeometryCache = new Map();
         this._ownedResources = new Set();
-        this._pointer = { x: 0, y: 0, smoothX: 0, smoothY: 0 };
         this._tmpVec = new THREE.Vector3();
         this._tmpVec2 = new THREE.Vector3();
         this.burnLight = new THREE.PointLight(0xff8a3d, 0, 2.8, 2);
@@ -597,23 +596,8 @@ export class MatchstickDisplay3D {
         ));
     }
 
-    setPointer(nx, ny) {
-        this._pointer.x = THREE.MathUtils.clamp(Number(nx) || 0, -1, 1);
-        this._pointer.y = THREE.MathUtils.clamp(Number(ny) || 0, -1, 1);
-    }
-
     update(delta) {
         this._time += delta;
-
-        // 鼠标/触摸视差：轻微倾斜，增加立体感
-        const p = this._pointer;
-        const ease = Math.min(1, delta * 4.5);
-        p.smoothX += (p.x - p.smoothX) * ease;
-        p.smoothY += (p.y - p.smoothY) * ease;
-        if (this.equationRoot) {
-            this.equationRoot.rotation.y = p.smoothX * 0.055;
-            this.equationRoot.rotation.x = p.smoothY * 0.035;
-        }
 
         let activeCount = 0;
         const glowCenter = this._tmpVec.set(0, 0, 0);
