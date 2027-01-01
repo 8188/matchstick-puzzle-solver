@@ -5,8 +5,198 @@
 
 import { tokenizeEquation } from '../../core/tokenizer.js';
 import { getDisplaySegments } from '../../core/display-segments.js';
+import { EmberEffect } from './EmberEffect.js';
 
 const THREE = window.THREE;
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const smoothstep = (edge0, edge1, x) => {
+    const t = clamp01((x - edge0) / (edge1 - edge0));
+    return t * t * (3 - 2 * t);
+};
+
+const CONSUME_FACTOR = 0.9;
+const STICK_CHUNK = `
+float matchHash(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+float matchNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = matchHash(i);
+    float b = matchHash(i + vec2(1.0, 0.0));
+    float c = matchHash(i + vec2(0.0, 1.0));
+    float d = matchHash(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float matchFbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 3; i++) {
+        v += a * matchNoise(p);
+        p *= 2.03;
+        a *= 0.5;
+    }
+    return v;
+}
+vec3 matchRamp(float t) {
+    vec3 c = vec3(0.0);
+    c = mix(c, vec3(0.45, 0.03, 0.005), smoothstep(0.0, 0.25, t));
+    c = mix(c, vec3(1.0, 0.28, 0.03), smoothstep(0.2, 0.55, t));
+    c = mix(c, vec3(1.0, 0.62, 0.18), smoothstep(0.5, 0.8, t));
+    c = mix(c, vec3(1.0, 0.92, 0.75), smoothstep(0.78, 1.0, t));
+    return c;
+}
+`;
+
+function applyMatchBurnShader(material, uniforms) {
+    material.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = uniforms.uTime;
+        shader.uniforms.uBurn = uniforms.uBurn;
+        shader.uniforms.uActive = uniforms.uActive;
+        shader.uniforms.uSeed = uniforms.uSeed;
+        shader.uniforms.uStickLength = uniforms.uStickLength;
+        shader.uniforms.uBendSign = uniforms.uBendSign;
+        shader.uniforms.uSideBias = uniforms.uSideBias;
+        shader.uniforms.uOutBias = uniforms.uOutBias;
+
+        shader.vertexShader = `
+attribute float aPart;
+uniform float uBurn;
+uniform float uStickLength;
+uniform float uBendSign;
+uniform float uSideBias;
+uniform float uOutBias;
+varying vec3 vEmberPos;
+varying float vPart;
+` + shader.vertexShader;
+
+        shader.vertexShader = shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+vEmberPos = position;
+vPart = aPart;
+float stickLenV = max(uStickLength, 0.0001);
+float ebT = clamp(position.y / stickLenV + 0.5, 0.0, 1.0);
+float tFront = 1.0 - uBurn * 0.9;
+float curlProg = uBurn * uBurn;
+if (aPart < 0.5) {
+    float heatBehind = max(tFront - ebT, 0.0);
+    float heatProx = (1.0 - smoothstep(0.0, 0.30, heatBehind)) * smoothstep(0.0, 0.12, uBurn);
+    float thin = 1.0 - 0.62 * heatProx;
+    transformed.x *= thin;
+    transformed.z *= thin;
+    float s = clamp(ebT / max(tFront, 0.001), 0.0, 1.0);
+    float bendAmt = (0.12 + 0.85 * s) * s * s;
+    float curlScale = curlProg * uStickLength * tFront;
+    transformed.x += curlScale * uBendSign * bendAmt;
+    transformed.z += curlScale * uOutBias * 3.0 * bendAmt;
+    transformed.y -= curlScale * 0.18 * bendAmt;
+} else {
+    vec3 hp = vec3(position.x, position.y - uStickLength * 0.5, position.z);
+    float hs = max(0.22, 1.0 - uBurn * 0.78);
+    hp = vec3(hp.x * hs, hp.y * hs * 0.94, hp.z * hs);
+    float ang = (uBendSign * 0.5 + uSideBias * 1.6) * curlProg * 1.4;
+    float ca = cos(ang);
+    float sa = sin(ang);
+    hp = vec3(hp.x * ca - hp.y * sa, hp.x * sa + hp.y * ca, hp.z);
+    float tipT = tFront;
+    float tipBend = curlProg * uStickLength * tipT * 0.97;
+    float remainTip = uStickLength * (0.5 - uBurn * 0.9);
+    hp.x += uBendSign * tipBend;
+    hp.z += uOutBias * 3.0 * tipBend;
+    hp.y += remainTip - 0.008 - 0.18 * tipBend;
+    transformed = hp;
+}`
+        );
+
+        shader.fragmentShader = `
+uniform float uTime;
+uniform float uBurn;
+uniform float uActive;
+uniform float uSeed;
+uniform float uStickLength;
+varying vec3 vEmberPos;
+varying float vPart;
+${STICK_CHUNK}
+` + shader.fragmentShader;
+
+        shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+float matchLen = max(uStickLength, 0.0001);
+if (vPart < 0.5) {
+    float t = clamp((vEmberPos.y + matchLen * 0.5) / matchLen, 0.0, 1.0);
+    float ang = atan(vEmberPos.z, vEmberPos.x);
+    float tFront = 1.0 - uBurn * 0.9;
+    float edgeNoise = matchNoise(vec2(ang * 1.5 + uSeed * 3.0, uSeed * 4.0));
+    float ragged = (edgeNoise - 0.5) * 0.075 * smoothstep(0.0, 0.08, uBurn);
+    if (uActive > 0.5 && t > tFront + ragged) discard;
+    vec3 wood = diffuseColor.rgb * vec3(0.914, 0.788, 0.584);
+    if (uActive > 0.01) {
+        float spatial = matchNoise(vec2(t * 8.0 + uSeed * 2.0, ang * 1.2 + uSeed * 1.7));
+        float spatial2 = matchNoise(vec2(t * 19.0 + uSeed * 3.1, ang * 2.6 + uSeed * 4.3));
+        float d = t - tFront + (spatial - 0.5) * 0.15;
+        float toast = smoothstep(-0.52, -0.26, d);
+        float char = smoothstep(-0.3, -0.09, d);
+        float tailFade = 1.0 - 0.85 * smoothstep(0.82, 1.0, uBurn);
+        float flame = smoothstep(-0.14, -0.02, d) * (1.0 - smoothstep(0.02, 0.16, d)) * tailFade;
+        float core = smoothstep(-0.06, 0.0, d) * (1.0 - smoothstep(0.0, 0.08, d)) * tailFade;
+        float flicker = 0.78
+            + 0.22 * sin(uTime * 17.0 + uSeed * 6.0 + t * 9.0)
+            + 0.12 * sin(uTime * 31.0 + uSeed * 12.0 + t * 4.0);
+        float coalN = matchNoise(vec2(t * 13.0 + uSeed * 4.0, ang * 3.0 + uSeed * 2.0));
+        float coal = smoothstep(0.5, 0.8, coalN) * char * (1.0 - flame);
+        float veinBase = matchFbm(vec2(t * 13.0 + uSeed * 2.0, ang * 2.3 + uSeed));
+        float vein = pow(clamp(1.0 - abs(veinBase * 2.0 - 1.0), 0.0, 1.0), 3.5) * char * (1.0 - flame);
+        float near = exp(min(d, 0.0) * 2.4) * (1.0 - char);
+        vec3 toasted = mix(wood, wood * vec3(0.62, 0.4, 0.22), toast);
+        vec3 charred = vec3(0.03, 0.022, 0.018) * (0.65 + 0.7 * spatial2);
+        diffuseColor.rgb = mix(toasted, charred, char);
+        roughnessFactor = mix(roughnessFactor, 0.95, char);
+        float charGlow = char * (1.0 - flame);
+        vec3 emis = vec3(0.0);
+        emis += vec3(1.0, 0.14, 0.02) * charGlow * 0.22;
+        emis += vec3(1.0, 0.36, 0.04) * flame * flame * 2.2;
+        emis += vec3(1.0, 0.82, 0.48) * core * 3.0;
+        emis += vec3(1.0, 0.24, 0.03) * coal * 2.0;
+        emis += matchRamp(0.42) * vein * 1.25;
+        emis += matchRamp(0.45) * near * 0.18;
+        totalEmissiveRadiance += emis * 0.78 * flicker;
+    } else {
+        diffuseColor.rgb = wood;
+    }
+} else {
+    float hy = vEmberPos.y - matchLen * 0.5;
+    float ang = atan(vEmberPos.z, vEmberPos.x);
+    float bulb = smoothstep(-0.02, 0.02, hy);
+    float speck = matchNoise(vec2(hy * 85.0 + uSeed * 7.0, ang * 4.0 + uSeed * 3.0));
+    vec3 wax = mix(vec3(0.694, 0.263, 0.227), vec3(0.918, 0.333, 0.290), bulb) * (0.84 + 0.32 * speck);
+    if (uActive > 0.01) {
+        float headChar = smoothstep(0.05, 0.95, uBurn);
+        float headHeat = clamp(1.0 - uBurn * 0.95, 0.0, 1.0);
+        float headFlicker = 0.78
+            + 0.22 * sin(uTime * 19.0 + uSeed * 6.0)
+            + 0.12 * sin(uTime * 37.0 + uSeed * 12.6);
+        float headGlow = (0.45 + 0.75 * headHeat) * headFlicker;
+        vec3 headRamp = matchRamp(headHeat * 0.9 + 0.08);
+        float mottle = 0.72 + 0.45 * matchNoise(vec2(hy * 55.0 + uSeed * 9.0, ang * 3.0 + uSeed * 2.0));
+        vec3 charCol = vec3(0.035, 0.03, 0.025) * (0.65 + 0.6 * speck);
+        diffuseColor.rgb = mix(wax, charCol, headChar);
+        roughnessFactor = mix(0.9, 0.96, headChar);
+        totalEmissiveRadiance += headRamp * headGlow * mix(0.55, 1.0, bulb) * mottle;
+    } else {
+        diffuseColor.rgb = wax;
+        roughnessFactor = 0.9;
+    }
+}`
+        );
+    };
+    material.customProgramCacheKey = () => 'matchstick-burn-v1';
+}
 
 export class MatchstickDisplay3D {
     constructor(scene, mode = 'standard') {
@@ -19,7 +209,6 @@ export class MatchstickDisplay3D {
         // 火柴棒尺寸参数
         this.stickWidth = 0.1;
         this.stickDepth = 0.12;
-        this.stickSegments = 4;
         this.headRadius = 0.11;
         this.unitScale = 0.03; // 将 SVG 坐标映射到 Three.js 世界坐标
         this.spacing = 1.25;
@@ -28,55 +217,101 @@ export class MatchstickDisplay3D {
         this._ownedResources = new Set();
         this._tmpVec = new THREE.Vector3();
         this._tmpVec2 = new THREE.Vector3();
+        this._tmpVec3 = new THREE.Vector3();
+        this._glowCenter = new THREE.Vector3();
         this.burnLight = new THREE.PointLight(0xff8a3d, 0, 2.8, 2);
         this.burnLight.position.set(0, 0, 1);
         this.scene.add(this.burnLight);
+        this.burnLight2 = new THREE.PointLight(0xff4f16, 0, 2.4, 2);
+        this.burnLight2.position.set(0, 0, 0.8);
+        this.scene.add(this.burnLight2);
+        this._burnRoamTimer = 0;
+        this._burnRoamPos = new THREE.Vector3();
+        this._burnRoamTarget = new THREE.Vector3();
+        this._activeBurnList = [];
+        this.effectsEnabled = true;
+        this.emberEffect = new EmberEffect();
 
         this.woodTexture = this._createWoodTexture();
-        this.headTexture = this._createHeadTexture();
         this.ashTexture = this._createAshTexture();
         this.flameTexture = this._createFlameTexture();
 
         this.baseStickMaterial = new THREE.MeshStandardMaterial({
             map: this.woodTexture,
             bumpMap: this.woodTexture,
-            roughnessMap: this.woodTexture,
-            bumpScale: 0.05,
-            color: 0xe9c995,
+            bumpScale: 0.04,
+            color: 0xffffff,
             roughness: 0.88,
             metalness: 0.02,
         });
-
-        this.baseHeadMaterial = new THREE.MeshStandardMaterial({
-            map: this.headTexture,
-            bumpMap: this.headTexture,
-            bumpScale: 0.08,
-            color: 0xea554a,
-            roughness: 0.9,
-            metalness: 0.0,
-        });
-
-        this.baseHeadNeckMaterial = new THREE.MeshStandardMaterial({
-            map: this.headTexture,
-            bumpMap: this.headTexture,
-            bumpScale: 0.06,
-            color: 0xb1433a,
-            roughness: 0.96,
-            metalness: 0.0,
-        });
-
-        this.headCapGeometry = new THREE.SphereGeometry(this.headRadius * 0.62, 16, 16);
-        this.headNeckGeometry = new THREE.CylinderGeometry(this.headRadius * 0.58, this.headRadius * 0.26, this.headRadius * 1.6, 18);
     }
 
-    _getStickGeometry(segLen) {
-        const key = segLen.toFixed(4);
+    _getStickGeometry(length) {
+        const key = length.toFixed(4);
         let geo = this._stickGeometryCache.get(key);
-        if (!geo) {
-            geo = new THREE.BoxGeometry(this.stickWidth, segLen * 0.995, this.stickDepth);
-            this._stickGeometryCache.set(key, geo);
-            this._ownedResources.add(geo);
+        if (geo) return geo;
+
+        const positions = [];
+        const normals = [];
+        const uvs = [];
+        const parts = [];
+        const radius = this.stickWidth * 0.5;
+
+        // 低模木杆：八边圆柱，略带锥度和椭圆截面
+        const cyl = new THREE.CylinderGeometry(radius * 0.88, radius * 1.05, length, 8, 10, false);
+        cyl.applyMatrix4(new THREE.Matrix4().makeScale(1.0, 1.0, 1.12));
+        const stick = cyl.index ? cyl.toNonIndexed() : cyl;
+        const sp = stick.attributes.position;
+        const sn = stick.attributes.normal;
+        for (let i = 0; i < sp.count; i++) {
+            const x = sp.getX(i);
+            const y = sp.getY(i);
+            const z = sp.getZ(i);
+            positions.push(x, y, z);
+            normals.push(sn.getX(i), sn.getY(i), sn.getZ(i));
+            uvs.push(clamp01((y + length * 0.5) / length), Math.atan2(z, x) / (Math.PI * 2) + 0.5);
+            parts.push(0);
         }
+        if (stick !== cyl) stick.dispose();
+        cyl.dispose();
+
+        // 低模火柴头：车削出圆润的蜡头和收窄的颈部
+        const R = this.headRadius;
+        const profile = [
+            new THREE.Vector2(R * 0.22, -R * 1.30),
+            new THREE.Vector2(R * 0.42, -R * 1.15),
+            new THREE.Vector2(R * 0.56, -R * 0.86),
+            new THREE.Vector2(R * 0.58, -R * 0.35),
+            new THREE.Vector2(R * 0.60, 0),
+            new THREE.Vector2(R * 0.65, R * 0.30),
+            new THREE.Vector2(R * 0.64, R * 0.62),
+            new THREE.Vector2(R * 0.56, R * 0.86),
+            new THREE.Vector2(R * 0.36, R * 1.00),
+            new THREE.Vector2(R * 0.12, R * 1.06),
+            new THREE.Vector2(0, R * 1.08),
+        ];
+        const lathe = new THREE.LatheGeometry(profile, 10);
+        const headGeo = lathe.index ? lathe.toNonIndexed() : lathe;
+        const hp = headGeo.attributes.position;
+        const hn = headGeo.attributes.normal;
+        for (let i = 0; i < hp.count; i++) {
+            positions.push(hp.getX(i), hp.getY(i) + length * 0.5, hp.getZ(i));
+            normals.push(hn.getX(i), hn.getY(i), hn.getZ(i));
+            uvs.push(0.5, 0.5);
+            parts.push(1);
+        }
+        if (headGeo !== lathe) headGeo.dispose();
+        lathe.dispose();
+
+        geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setAttribute('aPart', new THREE.Float32BufferAttribute(parts, 1));
+        geo.computeBoundingBox();
+        geo.computeBoundingSphere();
+        this._stickGeometryCache.set(key, geo);
+        this._ownedResources.add(geo);
         return geo;
     }
 
@@ -87,11 +322,11 @@ export class MatchstickDisplay3D {
         const ctx = c.getContext('2d');
 
         const g = ctx.createLinearGradient(0, 0, c.width, 0);
-        g.addColorStop(0, '#f1d6a3');
-        g.addColorStop(0.24, '#dfbf86');
-        g.addColorStop(0.48, '#cfa86d');
-        g.addColorStop(0.76, '#e7c78f');
-        g.addColorStop(1, '#bb9359');
+        g.addColorStop(0, '#e8c892');
+        g.addColorStop(0.25, '#dcb981');
+        g.addColorStop(0.5, '#cfa86d');
+        g.addColorStop(0.75, '#dcb981');
+        g.addColorStop(1, '#e8c892');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, c.width, c.height);
 
@@ -138,45 +373,8 @@ export class MatchstickDisplay3D {
         const tex = new THREE.CanvasTexture(c);
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(3.2, 0.75);
+        tex.repeat.set(1, 1);
         tex.anisotropy = 8;
-        return tex;
-    }
-
-    _createHeadTexture() {
-        const c = document.createElement('canvas');
-        c.width = 256;
-        c.height = 256;
-        const ctx = c.getContext('2d');
-
-        const cx = c.width / 2;
-        const cy = c.height / 2;
-        const r = c.width * 0.46;
-
-        const g = ctx.createRadialGradient(cx - 20, cy - 20, r * 0.08, cx, cy, r);
-        g.addColorStop(0, '#ff7b73');
-        g.addColorStop(0.45, '#ff4c42');
-        g.addColorStop(1, '#d22c29');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fill();
-
-        for (let i = 0; i < 260; i++) {
-            const a = Math.random() * Math.PI * 2;
-            const rr = Math.sqrt(Math.random()) * r * 0.95;
-            const x = cx + Math.cos(a) * rr;
-            const y = cy + Math.sin(a) * rr;
-            const pr = 1.5 + Math.random() * 4.0;
-            const alpha = 0.18 + Math.random() * 0.26;
-            ctx.fillStyle = `rgba(70, 12, 12, ${alpha})`;
-            ctx.beginPath();
-            ctx.arc(x, y, pr, 0, Math.PI * 2);
-            ctx.fill();
-        }
-
-        const tex = new THREE.CanvasTexture(c);
-        tex.anisotropy = 4;
         return tex;
     }
 
@@ -258,43 +456,37 @@ export class MatchstickDisplay3D {
         const length = Math.max(0.01, dir.length());
         const dirNorm = dir.clone().normalize();
         
-        // 创建火柴棍体（窄长方体分段，便于后续弯曲）
-        const stickRoot = new THREE.Group();
-        const stickMaterial = this.baseStickMaterial.clone();
-        this._ownedResources.add(stickMaterial);
-        const segCount = this.stickSegments;
-        const segLen = length / segCount;
-        const stickGeometry = this._getStickGeometry(segLen);
-        const segments = [];
-
-        for (let i = 0; i < segCount; i++) {
-            const t = (i + 0.5) / segCount; // 0尾 -> 1头
-            const box = new THREE.Mesh(stickGeometry, stickMaterial);
-            box.position.y = -length * 0.5 + (i + 0.5) * segLen;
-            box.userData.baseY = box.position.y;
-            box.castShadow = true;
-            box.receiveShadow = true;
-            stickRoot.add(box);
-            segments.push(box);
-        }
-
-        // Y轴 -> 火柴方向
         const yAxis = new THREE.Vector3(0, 1, 0);
-        stickRoot.quaternion.setFromUnitVectors(yAxis, dirNorm);
-        
-        // 创建火柴头（非纯球形：球帽 + 圆台）
-        const headMat = this.baseHeadMaterial.clone();
-        const neckMat = this.baseHeadNeckMaterial.clone();
-        this._ownedResources.add(headMat);
-        this._ownedResources.add(neckMat);
-        const head = new THREE.Group();
-        const headCap = new THREE.Mesh(this.headCapGeometry, headMat);
-        const headNeck = new THREE.Mesh(this.headNeckGeometry, neckMat);
-        headCap.position.y = this.headRadius * 0.36;
-        headNeck.position.y = -this.headRadius * 0.40;
-        head.add(headNeck);
-        head.add(headCap);
+        const bendSign = Math.random() > 0.5 ? 1 : -1;
+        const sideBias = (Math.random() - 0.5) * 0.28; // 左右偏头
+        const outBias = (Math.random() - 0.5) * 0.08; // 轻微离面偏转
+        const seed = Math.random() * Math.PI * 2;
+
+        // 整根火柴（木杆 + 火柴头）合并为单个低模 mesh
+        const stickGeometry = this._getStickGeometry(length);
+        const stickUniforms = {
+            uTime: { value: 0 },
+            uBurn: { value: 0 },
+            uActive: { value: 0 },
+            uSeed: { value: seed },
+            uStickLength: { value: length },
+            uBendSign: { value: bendSign },
+            uSideBias: { value: sideBias },
+            uOutBias: { value: outBias },
+        };
+        const stickMaterial = this.baseStickMaterial.clone();
+        applyMatchBurnShader(stickMaterial, stickUniforms);
+        this._ownedResources.add(stickMaterial);
+
+        const stickMesh = new THREE.Mesh(stickGeometry, stickMaterial);
+        stickMesh.quaternion.setFromUnitVectors(yAxis, dirNorm);
+        stickMesh.castShadow = true;
+        stickMesh.receiveShadow = true;
+
+        // 不可见的火柴头标记，用于火苗、火星和光照位置计算
+        const head = new THREE.Object3D();
         head.quaternion.setFromUnitVectors(yAxis, dirNorm);
+        head.position.copy(p2.clone().sub(center));
 
         const ashMaterial = new THREE.SpriteMaterial({
             map: this.ashTexture,
@@ -319,32 +511,22 @@ export class MatchstickDisplay3D {
         const flame = new THREE.Sprite(flameMaterial);
         flame.scale.set(0.18, 0.28, 0.18);
         
-        // 火柴头放在线段终点，局部坐标下需要减去 center
-        head.position.copy(p2.clone().sub(center));
         ash.position.copy(head.position.clone().add(new THREE.Vector3(0.02, 0.02, 0.05)));
         flame.position.copy(head.position.clone().add(new THREE.Vector3(0.0, 0.15, 0.08)));
         
-        group.add(stickRoot);
+        group.add(stickMesh);
         group.add(head);
         group.add(ash);
         group.add(flame);
         group.position.copy(center);
-        const bendAxis = new THREE.Vector3(0, 0, 1);
-        const bendSign = Math.random() > 0.5 ? 1 : -1;
-        const bendMax = (Math.random() * 0.26 + 0.16) * bendSign;
-        const sideBias = (Math.random() - 0.5) * 0.28; // 左右偏头
-        const outBias = (Math.random() - 0.5) * 0.08; // 轻微离面偏转
         
         // 存储引用以便后续动画
         group.userData = {
             head: head,
-            headMaterial: headMat,
-            headNeckMaterial: neckMat,
-            stickRoot,
-            stickSegments: segments,
-            stickLength: length,
-            segmentLength: segLen,
+            stickMesh,
             stickMaterial,
+            stickUniforms,
+            stickLength: length,
             ash: ash,
             flame: flame,
             burning: burning,
@@ -352,12 +534,12 @@ export class MatchstickDisplay3D {
             burnDelay: 0,
             burnStarted: false,
             burnCompleted: false,
+            emberAccum: 0,
+            smokeAccum: 0,
             burnRate: 0.30 + Math.random() * 0.08,
-            burnSeed: Math.random() * Math.PI * 2,
+            burnSeed: seed,
             baseHeadPos: head.position.clone(),
-            baseStickQuat: stickRoot.quaternion.clone(),
-            bendAxis,
-            bendMax,
+            baseHeadQuat: head.quaternion.clone(),
             bendSign,
             sideBias,
             outBias,
@@ -424,6 +606,9 @@ export class MatchstickDisplay3D {
         container.position.sub(center);
         
         this.equationRoot = container;
+        if (this.emberEffect) {
+            this.emberEffect.attach(container);
+        }
         this._applyOverlapLift(container);
         
         return container;
@@ -495,112 +680,74 @@ export class MatchstickDisplay3D {
         return group;
     }
 
+    _resetBurnMaterialState(ud) {
+        const u = ud.stickUniforms;
+        u.uTime.value = 0;
+        u.uBurn.value = 0;
+        u.uActive.value = 0;
+        u.uSeed.value = ud.burnSeed;
+        u.uStickLength.value = ud.stickLength;
+        u.uBendSign.value = ud.bendSign;
+        u.uSideBias.value = ud.sideBias;
+        u.uOutBias.value = ud.outBias;
+        ud.emberAccum = 0;
+        ud.smokeAccum = 0;
+    }
+
     _applyBurnVisual(matchstick) {
         const ud = matchstick.userData;
-        const p = THREE.MathUtils.clamp(ud.burnProgress, 0, 1);
-
-        const stickMat = ud.stickMaterial;
-        const headMat = ud.headMaterial;
-        const neckMat = ud.headNeckMaterial;
-
-        // 木头 -> 焦黑
-        stickMat.color.setRGB(
-            THREE.MathUtils.lerp(0.95, 0.12, p),
-            THREE.MathUtils.lerp(0.80, 0.12, p),
-            THREE.MathUtils.lerp(0.62, 0.12, p)
-        );
-        stickMat.roughness = THREE.MathUtils.lerp(0.78, 0.95, p);
-        const emberGlow = Math.sin(Math.PI * p) * 0.55;
-        stickMat.emissive.setRGB(0.42 * emberGlow, 0.12 * emberGlow, 0.02 * emberGlow);
-
-        // 火柴头发光 -> 炭化
-        headMat.color.setRGB(
-            THREE.MathUtils.lerp(1.0, 0.03, p),
-            THREE.MathUtils.lerp(0.30, 0.03, p),
-            THREE.MathUtils.lerp(0.26, 0.03, p)
-        );
-        headMat.emissive.setRGB(0.85 * (1 - p), 0.22 * (1 - p), 0.02 * (1 - p));
-        neckMat.color.setRGB(
-            THREE.MathUtils.lerp(0.70, 0.04, p),
-            THREE.MathUtils.lerp(0.25, 0.04, p),
-            THREE.MathUtils.lerp(0.20, 0.04, p)
-        );
-        neckMat.emissive.setRGB(0.32 * (1 - p), 0.08 * (1 - p), 0.01 * (1 - p));
-
-        // 从头到尾推进燃烧前沿
-        const burnFront = 1.0 - p; // 本地 y 方向：头=1 -> 尾=0
-        const consumed = ud.stickLength * p * 0.28; // 总长度缩短（从头端侵蚀）
-        const headShift = ud.burnAxis.clone().multiplyScalar(consumed);
-
-        // 分段弯曲 + 前沿附近更细 + 平滑缩短（避免突然跳变）
-        const remainTipY = ud.stickLength * 0.5 - consumed;
-        ud.stickSegments.forEach((seg, i) => {
-            const t = (i + 0.5) / ud.stickSegments.length; // 0尾 -> 1头
-            const local = THREE.MathUtils.clamp((t - burnFront) * 3.2, 0, 1);
-
-            // 平滑缩短：靠近燃烧前沿的分段逐步压扁，而不是直接隐藏
-            const baseY = seg.userData.baseY;
-            const dy = baseY - remainTipY;
-            const crush = THREE.MathUtils.clamp((dy + ud.segmentLength * 0.5) / ud.segmentLength, 0, 1);
-            const alive = 1.0 - crush;
-            seg.visible = true;
-
-            // 弧度：靠近头部更弯，左右随机偏
-            const curve = p * (0.14 + 0.28 * t) * ud.bendSign;
-            seg.rotation.z = curve * (0.35 + 0.65 * local);
-            seg.rotation.x = ud.outBias * (0.2 + local * 0.8);
-
-            // 局部变细（前沿更细）
-            const sx = (1.0 - 0.55 * local) * (0.35 + 0.65 * alive);
-            const sz = (1.0 - 0.48 * local) * (0.35 + 0.65 * alive);
-            const sy = Math.max(0.05, alive);
-            seg.scale.set(sx, sy, sz);
-
-            // 受热下垂（头端更明显）
-            seg.position.y = seg.userData.baseY - consumed * (0.15 + 0.85 * t) * local - (1.0 - alive) * ud.segmentLength * 0.45;
-        });
-
-        // 头部：始终贴在火柴棒末端，缩小并炭化（不再脱落）
-        const tipLocalOnRoot = new THREE.Vector3(0, remainTipY, 0);
-        const tipLocalOnGroup = tipLocalOnRoot.clone().applyQuaternion(ud.stickRoot.quaternion);
-
-        ud.head.position.copy(tipLocalOnGroup);
-        ud.head.position.add(ud.burnAxis.clone().multiplyScalar(-0.008));
-        ud.head.position.y -= p * 0.02;
-        ud.head.rotation.z = ud.sideBias * p * 0.12;
-
-        const hs = Math.max(0.22, 1 - p * 0.78);
-        ud.head.scale.set(hs, hs * 0.92, hs);
-
-        // 火苗沿火柴从头向尾移动
-        const flamePos = ud.head.position.clone().add(ud.burnAxis.clone().multiplyScalar(-ud.segmentLength * 0.35));
+        const p = clamp01(ud.burnProgress);
         const seed = ud.burnSeed || 0;
+        const time = this._time;
+
+        const u = ud.stickUniforms;
+        u.uTime.value = time;
+        u.uBurn.value = p;
+        u.uActive.value = 1;
+
+        // 燃烧前沿沿木杆从头部向尾部推进；shader 负责缺口、炭化和余烬
+        const remainTipY = ud.stickLength * (0.5 - p * CONSUME_FACTOR);
+        const tipT = 1 - p * CONSUME_FACTOR;
+        const tipBend = p * p * ud.stickLength * tipT * 0.97;
+        this._tmpVec.set(
+            ud.bendSign * tipBend,
+            remainTipY - 0.008 - 0.18 * tipBend,
+            ud.outBias * 3.0 * tipBend
+        ).applyQuaternion(ud.stickMesh.quaternion);
+        ud.head.position.copy(this._tmpVec);
+
+        // 火苗沿火柴从头向尾移动，随燃烧收小
+        const flamePos = this._tmpVec2.copy(ud.head.position);
+        flamePos.addScaledVector(ud.burnAxis, -ud.stickLength * 0.064);
         const flicker = 0.82
-            + Math.sin(this._time * 27 + seed) * 0.13
-            + Math.sin(this._time * 41 + seed * 2.3) * 0.06;
-        const sway = Math.sin(this._time * 16 + seed * 1.7) * 0.018;
+            + Math.sin(time * 27 + seed) * 0.13
+            + Math.sin(time * 41 + seed * 2.3) * 0.06;
+        const sway = Math.sin(time * 16 + seed * 1.7) * 0.018;
         ud.flame.position.copy(flamePos);
         ud.flame.position.x += sway;
-        ud.flame.position.y += 0.11 + Math.sin(this._time * 21 + seed * 0.7) * 0.015;
-        ud.flame.material.opacity = (1.0 - p * 0.82) * 0.95;
-        ud.flame.scale.set(0.18 * flicker, 0.32 * flicker, 0.18);
+        ud.flame.position.y += 0.1 + Math.sin(time * 21 + seed * 0.7) * 0.015;
+        const flameLife = 1 - smoothstep(0.72, 1, p);
+        const flameSize = (1 - 0.3 * p) * flicker;
+        ud.flame.material.opacity = flameLife * 0.95;
+        ud.flame.scale.set(0.2 * flameSize, 0.36 * flameSize, 0.2);
 
-        // 灰烬（轻微飘散）
-        const ashP = THREE.MathUtils.clamp((p - 0.35) / 0.65, 0, 1);
-        ud.ash.material.opacity = ashP * 0.88;
-        ud.ash.scale.setScalar(0.12 + ashP * 0.26);
-        ud.ash.position.copy(flamePos).add(new THREE.Vector3(
-            Math.sin(this._time * 3.2 + seed) * 0.025 * ashP,
-            0.03 + ashP * (0.06 + Math.sin(this._time * 2.4 + seed) * 0.03),
-            0.06
-        ));
+        // 点燃后残留的灰烬
+        const ashP = clamp01((p - 0.2) / 0.8);
+        const ashFade = 1 - smoothstep(0.85, 1, p);
+        ud.ash.material.opacity = ashP * ashFade * 0.5;
+        ud.ash.scale.setScalar(0.1 + ashP * 0.22);
+        ud.ash.position.copy(flamePos);
+        ud.ash.position.x += Math.sin(time * 3.2 + seed) * 0.025 * ashP;
+        ud.ash.position.y += 0.03 + ashP * (0.06 + Math.sin(time * 2.4 + seed) * 0.03);
+        ud.ash.position.z += 0.06;
     }
 
     update(delta) {
         this._time += delta;
 
         let activeCount = 0;
-        const glowCenter = this._tmpVec.set(0, 0, 0);
+        const glowCenter = this._glowCenter.set(0, 0, 0);
+        this._activeBurnList.length = 0;
 
         for (const matchstick of this.matchsticks) {
             const ud = matchstick.userData;
@@ -613,9 +760,21 @@ export class MatchstickDisplay3D {
 
             if (!ud.burnStarted) {
                 ud.burnStarted = true;
-                ud.headMaterial.emissive.setRGB(1.0, 0.45, 0.08);
-                ud.headNeckMaterial.emissive.setRGB(0.45, 0.18, 0.04);
+                ud.stickUniforms.uActive.value = 1;
                 ud.flame.material.opacity = 0.85;
+                if (this.effectsEnabled && this.emberEffect && this.equationRoot) {
+                    ud.flame.getWorldPosition(this._tmpVec2);
+                    const burstPos = this.equationRoot.worldToLocal(this._tmpVec3.copy(this._tmpVec2));
+                    for (let k = 0; k < 5; k++) {
+                        this.emberEffect.emitSpark(
+                            burstPos.x + (Math.random() - 0.5) * 0.06,
+                            burstPos.y + (Math.random() - 0.5) * 0.06,
+                            burstPos.z + Math.random() * 0.03,
+                            k === 1,
+                            1.35
+                        );
+                    }
+                }
             }
 
             ud.burnProgress = Math.min(1, ud.burnProgress + delta * ud.burnRate);
@@ -626,18 +785,70 @@ export class MatchstickDisplay3D {
                 ud.burnCompleted = true;
             } else {
                 activeCount++;
+                this._activeBurnList.push(matchstick);
                 ud.flame.getWorldPosition(this._tmpVec2);
                 glowCenter.add(this._tmpVec2);
+
+                if (this.effectsEnabled && this.emberEffect && this.equationRoot) {
+                    const front = this.equationRoot.worldToLocal(this._tmpVec3.copy(this._tmpVec2));
+                    const rateScale = 0.55 + 0.45 * Math.sin(Math.PI * clamp01(ud.burnProgress));
+                    ud.emberAccum += delta * 9 * rateScale;
+                    while (ud.emberAccum >= 1) {
+                        ud.emberAccum -= 1;
+                        const flake = Math.random() < 0.2;
+                        this.emberEffect.emitSpark(
+                            front.x + (Math.random() - 0.5) * 0.05,
+                            front.y + (Math.random() - 0.5) * 0.04,
+                            front.z + (Math.random() - 0.5) * 0.03,
+                            flake,
+                            flake ? 0.8 : 1
+                        );
+                    }
+                    ud.smokeAccum += delta * 0.55 * rateScale;
+                    while (ud.smokeAccum >= 1) {
+                        ud.smokeAccum -= 1;
+                        this.emberEffect.emitSmoke(
+                            front.x + (Math.random() - 0.5) * 0.04,
+                            front.y + 0.02,
+                            front.z,
+                            0.85
+                        );
+                    }
+                }
             }
         }
 
-        const lightTarget = activeCount > 0
-            ? Math.min(1.8, 0.7 + activeCount * 0.045) * (0.86 + Math.sin(this._time * 30) * 0.14)
-            : 0;
+        // 两盏暖光：一盏跟着火线中心，一盏沿着火线游走并闪烁
+        const level = Math.min(1, activeCount / 22);
+        const flicker1 = 0.75
+            + 0.15 * Math.sin(this._time * 13)
+            + 0.1 * Math.sin(this._time * 29)
+            + 0.08 * Math.sin(this._time * 5.3);
+        const flicker2 = 0.75
+            + 0.15 * Math.sin(this._time * 13 + 4)
+            + 0.1 * Math.sin(this._time * 29 + 8)
+            + 0.08 * Math.sin(this._time * 5.3 + 12);
+        const lightTarget = activeCount > 0 ? (0.55 + 1.35 * level) * flicker1 : 0;
+        const light2Target = activeCount > 0 && this.effectsEnabled ? (0.3 + 0.85 * level) * flicker2 : 0;
         this.burnLight.intensity += (lightTarget - this.burnLight.intensity) * Math.min(1, delta * 8);
+        this.burnLight2.intensity += (light2Target - this.burnLight2.intensity) * Math.min(1, delta * 8);
+
         if (activeCount > 0) {
             glowCenter.multiplyScalar(1 / activeCount);
             this.burnLight.position.lerp(glowCenter, Math.min(1, delta * 6));
+
+            this._burnRoamTimer -= delta;
+            if (this._burnRoamTimer <= 0 && this._activeBurnList.length) {
+                const pick = this._activeBurnList[Math.floor(Math.random() * this._activeBurnList.length)];
+                pick.userData.flame.getWorldPosition(this._burnRoamTarget);
+                this._burnRoamTimer = 0.4 + Math.random() * 0.5;
+            }
+            this._burnRoamPos.lerp(this._burnRoamTarget, Math.min(1, delta * 3));
+            this.burnLight2.position.copy(this._burnRoamPos);
+        }
+
+        if (this.emberEffect) {
+            this.emberEffect.update(delta, this._time);
         }
     }
 
@@ -673,23 +884,28 @@ export class MatchstickDisplay3D {
             ud.burnCompleted = false;
             ud.burnProgress = 0;
             ud.burnDelay = wave * 0.36 + Math.random() * 0.12;
+            this._resetBurnMaterialState(ud);
 
-            ud.stickSegments.forEach(seg => {
-                seg.visible = true;
-                seg.rotation.set(0, 0, 0);
-                seg.scale.set(1, 1, 1);
-                seg.position.y = seg.userData.baseY;
-            });
             ud.head.position.copy(ud.baseHeadPos);
-            ud.head.scale.set(1, 1, 1);
+            ud.head.quaternion.copy(ud.baseHeadQuat);
             ud.flame.position.copy(ud.baseHeadPos).add(new THREE.Vector3(0.0, 0.15, 0.08));
             ud.flame.material.opacity = 0;
             ud.ash.material.opacity = 0;
         });
-        this.burnLight.position.copy(center.multiplyScalar(1 / Math.max(1, count)));
+        if (this.emberEffect) {
+            this.emberEffect.reset();
+        }
+        const centerWorld = center.multiplyScalar(1 / Math.max(1, count));
+        this.burnLight.position.copy(centerWorld);
         this.burnLight.intensity = 0;
+        this.burnLight2.position.copy(centerWorld);
+        this.burnLight2.intensity = 0;
+        this._burnRoamPos.copy(centerWorld);
+        this._burnRoamTarget.copy(centerWorld);
+        this._burnRoamTimer = 0;
+        this._activeBurnList.length = 0;
 
-        return count > 0 ? center : null;
+        return count > 0 ? centerWorld : null;
     }
 
     areAllBurned() {
@@ -700,12 +916,25 @@ export class MatchstickDisplay3D {
     /**
      * 清除所有火柴棒
      */
+    setEffectsEnabled(enabled) {
+        this.effectsEnabled = !!enabled;
+        if (!enabled && this.emberEffect) {
+            this.emberEffect.reset();
+        }
+    }
+
     clear() {
+        if (this.emberEffect) {
+            this.emberEffect.reset();
+            this.emberEffect.detach();
+        }
         if (this.equationRoot) {
             this.scene.remove(this.equationRoot);
             this.equationRoot = null;
         }
         this.burnLight.intensity = 0;
+        this.burnLight2.intensity = 0;
+        this._activeBurnList.length = 0;
         for (const res of this._ownedResources) {
             if (res && typeof res.dispose === 'function') res.dispose();
         }

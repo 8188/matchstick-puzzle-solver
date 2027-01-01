@@ -100,24 +100,26 @@ body {
     position: relative;
     transform-style: preserve-3d;
     background:
-        radial-gradient(circle at 20% 15%, rgba(255,255,255,0.5), transparent 30%),
-        radial-gradient(circle at 80% 70%, rgba(120,120,120,0.08), transparent 45%),
+        radial-gradient(circle at 18% 12%, rgba(255, 247, 228, 0.34), transparent 36%),
+        radial-gradient(circle at 84% 82%, rgba(104, 76, 44, 0.2), transparent 52%),
+        radial-gradient(circle, rgba(92, 72, 50, 0.14) 1px, transparent 1.25px) 0 0 / 18px 18px,
         repeating-linear-gradient(
             0deg,
-            rgba(90,90,90,0.022) 0px,
-            rgba(90,90,90,0.022) 1px,
-            rgba(255,255,255,0.0) 1px,
-            rgba(255,255,255,0.0) 5px
+            rgba(92, 72, 50, 0.035) 0px,
+            rgba(92, 72, 50, 0.035) 1px,
+            rgba(255, 250, 236, 0.02) 1px,
+            rgba(255, 250, 236, 0.02) 4px
         ),
-        #fbfcff;
-    border: 1px solid rgba(150, 150, 150, 0.45);
+        linear-gradient(135deg, #d6c4a6 0%, #c9b593 55%, #bda785 100%);
+    border: 1px solid rgba(103, 79, 52, 0.52);
     border-radius: 8px;
     padding: 18px;
     box-shadow:
-        inset 0 0 0 1px rgba(255,255,255,0.28),
-        0 12px 30px rgba(0,0,0,0.22),
-        0 0 0 1px rgba(87, 56, 20, 0.12);
-    color: #363636;
+        inset 0 0 70px rgba(96, 68, 36, 0.2),
+        inset 0 0 0 1px rgba(255, 249, 232, 0.28),
+        0 12px 30px rgba(0, 0, 0, 0.26),
+        0 0 0 1px rgba(87, 56, 20, 0.18);
+    color: #2f2519;
 }
 
 #puzzle-container.is-flipping {
@@ -161,9 +163,9 @@ body {
     z-index: 2;
     margin-bottom: 8px;
     font-family: "Segoe Print", "Microsoft YaHei", sans-serif;
-    color: #3f3f3f;
+    color: #2c2216;
     font-weight: 600;
-    text-shadow: 0 1px 0 rgba(255,255,255,0.45);
+    text-shadow: 0 1px 0 rgba(255, 247, 228, 0.42);
 }
 
 .puzzle-options {
@@ -180,7 +182,7 @@ body {
 
 .puzzle-options label {
     font-size: 13px;
-    color: #3f3f3f;
+    color: #2f2519;
 }
 
 .puzzle-options select {

@@ -355,47 +355,179 @@ export class GameController {
         const ctx = this.paperDoodleCtx;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
 
+        const rnd = Math.random;
         const inks = [
-            'rgba(20, 40, 95, 0.22)',
-            'rgba(55, 25, 90, 0.2)',
-            'rgba(85, 20, 20, 0.16)',
-            'rgba(30, 70, 60, 0.2)',
+            { stroke: 'rgba(41, 55, 98, 0.46)', fill: 'rgba(41, 55, 98, 0.40)' },
+            { stroke: 'rgba(88, 46, 104, 0.38)', fill: 'rgba(88, 46, 104, 0.34)' },
+            { stroke: 'rgba(132, 48, 42, 0.38)', fill: 'rgba(132, 48, 42, 0.34)' },
+            { stroke: 'rgba(28, 86, 75, 0.40)', fill: 'rgba(28, 86, 75, 0.36)' },
+            { stroke: 'rgba(72, 54, 38, 0.38)', fill: 'rgba(72, 54, 38, 0.34)' },
         ];
-        const scribbleCount = 7 + Math.floor(Math.random() * 9);
+        const pickInk = () => inks[Math.floor(rnd() * inks.length)];
 
-        for (let i = 0; i < scribbleCount; i++) {
-            ctx.strokeStyle = inks[Math.floor(Math.random() * inks.length)];
-            ctx.lineWidth = 0.8 + Math.random() * 2.2;
+        const stains = 1 + Math.floor(rnd() * 2);
+        for (let i = 0; i < stains; i++) {
+            const cx = rnd() * w;
+            const cy = rnd() * h;
+            const rad = 48 + rnd() * 90;
+            const grad = ctx.createRadialGradient(cx, cy, rad * 0.62, cx, cy, rad);
+            grad.addColorStop(0, 'rgba(104, 72, 38, 0)');
+            grad.addColorStop(0.78, 'rgba(104, 72, 38, 0.05)');
+            grad.addColorStop(0.9, 'rgba(104, 72, 38, 0.09)');
+            grad.addColorStop(1, 'rgba(104, 72, 38, 0)');
+            ctx.fillStyle = grad;
             ctx.beginPath();
-            const x0 = Math.random() * w;
-            const y0 = Math.random() * h;
-            ctx.moveTo(x0, y0);
-            const seg = 2 + Math.floor(Math.random() * 4);
-            for (let s = 0; s < seg; s++) {
-                const cx = x0 + (Math.random() - 0.5) * (w * 0.28);
-                const cy = y0 + (Math.random() - 0.5) * (h * 0.22);
-                const ex = x0 + (Math.random() - 0.5) * (w * 0.36);
-                const ey = y0 + (Math.random() - 0.5) * (h * 0.28);
-                ctx.quadraticCurveTo(cx, cy, ex, ey);
-            }
-            ctx.stroke();
+            ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+            ctx.fill();
         }
 
-        const marks = ['?', '✓', '!', 'x', '2+3=5', '7-1=6', 'a+b', '∴'];
-        const markCount = 4 + Math.floor(Math.random() * 6);
-        for (let i = 0; i < markCount; i++) {
-            const txt = marks[Math.floor(Math.random() * marks.length)];
-            const fs = 12 + Math.floor(Math.random() * 16);
-            ctx.font = `${fs}px "Segoe Script", "Comic Sans MS", cursive`;
-            ctx.fillStyle = inks[Math.floor(Math.random() * inks.length)];
-            const x = 14 + Math.random() * (w - 28);
-            const y = 22 + Math.random() * (h - 32);
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.rotate((Math.random() - 0.5) * 0.7);
-            ctx.fillText(txt, 0, 0);
-            ctx.restore();
+        const motifs = [
+            (ink) => {
+                ctx.strokeStyle = ink.stroke;
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                for (let i = 0; i <= 48; i++) {
+                    const t = i / 48;
+                    const x = -42 + t * 84;
+                    const y = Math.sin(t * Math.PI * 5) * 9 + Math.sin(t * Math.PI * 2 + 0.6) * 5;
+                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            },
+            (ink) => {
+                ctx.strokeStyle = ink.stroke;
+                ctx.lineWidth = 1.9;
+                ctx.beginPath();
+                for (let a = 0; a <= Math.PI * 4.4; a += 0.14) {
+                    const rad = (2 + a * 1.5);
+                    const x = Math.cos(a) * rad;
+                    const y = Math.sin(a) * rad;
+                    if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            },
+            (ink) => {
+                const R = 17;
+                const r = R * 0.44;
+                ctx.strokeStyle = ink.stroke;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let i = 0; i < 10; i++) {
+                    const a = -Math.PI / 2 + i * Math.PI / 5;
+                    const rad = i % 2 ? r : R;
+                    const x = Math.cos(a) * rad;
+                    const y = Math.sin(a) * rad;
+                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.stroke();
+            },
+            (ink) => {
+                ctx.strokeStyle = ink.stroke;
+                ctx.lineWidth = 1.8;
+                for (let i = 0; i < 6; i++) {
+                    const a = i * Math.PI / 3;
+                    ctx.save();
+                    ctx.rotate(a);
+                    ctx.beginPath();
+                    ctx.ellipse(0, -11, 5, 9, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+                ctx.beginPath();
+                ctx.arc(0, 0, 4, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(0, 4);
+                ctx.quadraticCurveTo(4, 17, -2, 26);
+                ctx.stroke();
+            },
+            (ink) => {
+                ctx.strokeStyle = ink.stroke;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-34, 12);
+                ctx.quadraticCurveTo(-2, -18, 30, -4);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(30, -4);
+                ctx.lineTo(19, -8);
+                ctx.moveTo(30, -4);
+                ctx.lineTo(23, 6);
+                ctx.stroke();
+            },
+            (ink) => {
+                ctx.strokeStyle = ink.stroke;
+                ctx.lineWidth = 1.9;
+                ctx.beginPath();
+                ctx.moveTo(-30, -14);
+                ctx.lineTo(32, 4);
+                ctx.lineTo(4, 12);
+                ctx.lineTo(-2, 2);
+                ctx.lineTo(-30, -14);
+                ctx.moveTo(-2, 2);
+                ctx.lineTo(32, 4);
+                ctx.moveTo(4, 12);
+                ctx.lineTo(10, 22);
+                ctx.lineTo(16, 12);
+                ctx.stroke();
+            },
+            (ink) => {
+                ctx.strokeStyle = ink.stroke;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-36, 0);
+                for (let i = 1; i <= 8; i++) {
+                    const x = -36 + i * 9;
+                    const y = i % 2 ? -5 : 4;
+                    ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+                ctx.globalAlpha = 0.65;
+                ctx.beginPath();
+                ctx.moveTo(-28, 12);
+                ctx.quadraticCurveTo(4, 17, 32, 9);
+                ctx.stroke();
+                ctx.globalAlpha = 1;
+            },
+        ];
+
+        const marks = ['?', '!', '✓', 'x', '∞', '√', 'a+b', '2+3=5', '7-1=6', 'x²', '1+1=2'];
+
+        const cols = Math.max(2, Math.min(7, Math.floor(w / 135)));
+        const rows = Math.max(1, Math.min(5, Math.floor(h / 92)));
+        const cellW = w / cols;
+        const cellH = h / rows;
+        const baseScale = Math.max(0.68, Math.min(1.25, Math.min(cellW, cellH) / 118));
+
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                if (rnd() < 0.18) continue;
+                const cx = (c + 0.5 + (rnd() - 0.5) * 0.55) * cellW;
+                const cy = (r + 0.5 + (rnd() - 0.5) * 0.5) * cellH;
+                const rot = (rnd() - 0.5) * 0.6;
+                const sc = baseScale * (0.82 + rnd() * 0.32);
+                const ink = pickInk();
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(rot);
+                ctx.scale(sc, sc);
+                if (rnd() < 0.32) {
+                    const txt = marks[Math.floor(rnd() * marks.length)];
+                    const fs = 18 + Math.floor(rnd() * 10);
+                    ctx.font = `${fs}px "Segoe Script", "Comic Sans MS", cursive`;
+                    ctx.fillStyle = ink.fill;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(txt, 0, 0);
+                } else {
+                    motifs[Math.floor(rnd() * motifs.length)](ink);
+                }
+                ctx.restore();
+            }
         }
     }
 
