@@ -59,6 +59,11 @@ export class GameController {
         this.layoutSyncRaf = null;
         this.layoutSyncTimers = [];
         this.flipTimers = [];
+        this._keyboardOpen = false;
+        this._keyboardBaseHeight = Math.max(
+            window.innerHeight || 0,
+            window.visualViewport ? window.visualViewport.height : 0
+        );
         this.i18n = new I18n();
         this.i18n.loadSavedLanguage();
 
@@ -251,11 +256,11 @@ export class GameController {
                 minWidth: 200,
                 scale,
                 scaleMobile: scale,
-                color1: 0x5a321b,
-                color2: 0xc98a42,
-                size: 1.4,
-                speed: 0.7,
-                backgroundColor: 0x0e0b09,
+                color1: 0x008c8c,
+                color2: 0xf2e735,
+                size: 1.5,
+                speed: 1,
+                backgroundColor: 0x060b16,
             });
             const canvas = this.vantaEffect
                 && this.vantaEffect.renderer
@@ -668,9 +673,13 @@ export class GameController {
         window.addEventListener('scroll', this._onLayoutScrollBound, { passive: true, capture: true });
         document.addEventListener('scroll', this._onLayoutScrollBound, { passive: true, capture: true });
         this._onVisualViewportBound = (event) => {
+            const wasKeyboardOpen = this._keyboardOpen;
+            this._updateKeyboardLayout();
             if (event && event.type === 'resize') {
-                this._syncEquationLayoutWithFocusBurst();
-            } else {
+                if (this._keyboardOpen === wasKeyboardOpen) {
+                    this._syncEquationLayoutWithFocusBurst();
+                }
+            } else if (!this._keyboardOpen) {
                 this._scheduleEquationLayoutSync();
             }
         };
@@ -680,6 +689,7 @@ export class GameController {
         }
         this._onViewportFocusBound = (event) => {
             if (event && event.target === this.answerInput) {
+                this._updateKeyboardLayout();
                 this._syncEquationLayoutWithFocusBurst();
             }
         };
@@ -803,6 +813,14 @@ export class GameController {
                 this._loadPuzzle();
             });
         }
+
+        this._onKeyboardViewportBound = () => this._updateKeyboardLayout();
+        window.addEventListener('resize', this._onKeyboardViewportBound);
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', this._onKeyboardViewportBound, { passive: true });
+        }
+        document.addEventListener('focusin', this._onKeyboardViewportBound, true);
+        document.addEventListener('focusout', this._onKeyboardViewportBound, true);
     }
 
     _clearLayoutSyncTimers() {
@@ -846,9 +864,50 @@ export class GameController {
         });
     }
 
+    _setKeyboardOpen(open) {
+        if (this._keyboardOpen === open) return;
+        this._keyboardOpen = open;
+        document.body.classList.toggle('keyboard-open', open);
+        if (open) {
+            window.scrollTo(0, 0);
+            if (this.viewGame) this.viewGame.scrollTop = 0;
+        }
+        this._scheduleDoodleRedraw(open ? 60 : 120);
+        this._syncEquationLayoutWithFocusBurst();
+    }
+
+    _updateKeyboardLayout() {
+        const vv = window.visualViewport;
+        const viewportHeight = vv ? vv.height : (window.innerHeight || 0);
+        const focused = document.activeElement === this.answerInput;
+        const narrow = window.matchMedia('(max-width: 860px)').matches;
+
+        if (!focused || !narrow) {
+            if (!this._keyboardOpen) {
+                this._keyboardBaseHeight = Math.max(window.innerHeight || 0, viewportHeight);
+            }
+            this._setKeyboardOpen(false);
+            return;
+        }
+
+        if (viewportHeight > this._keyboardBaseHeight - 80) {
+            if (!this._keyboardOpen) {
+                this._keyboardBaseHeight = Math.max(this._keyboardBaseHeight, window.innerHeight || 0, viewportHeight);
+            }
+            this._setKeyboardOpen(false);
+            return;
+        }
+
+        const rootStyle = document.documentElement.style;
+        rootStyle.setProperty('--vv-height', `${Math.round(viewportHeight)}px`);
+        rootStyle.setProperty('--vv-top', `${Math.round(vv ? vv.offsetTop : 0)}px`);
+        this._setKeyboardOpen(true);
+    }
+
     _onResize() {
         this.width = window.innerWidth;
         this.height = window.innerHeight;
+        this._updateKeyboardLayout();
         if (this.fallbackMode) {
             this._scheduleDoodleRedraw();
             return;
@@ -925,6 +984,7 @@ export class GameController {
         }
         if (this.fallbackMode) this.isBurning = false;
         this._clearLayoutSyncTimers();
+        this._setKeyboardOpen(false);
         this._destroyVanta();
     }
 
@@ -1039,6 +1099,7 @@ export class GameController {
         this.scoreEl.textContent = this.score;
         this.levelEl.textContent = this.level;
         this.isBurning = true;
+        if (this.answerInput) this.answerInput.blur();
 
         this._showFeedback(this._t('gameCorrectBurning'), true);
         this._scheduleNextPuzzlePreparation();

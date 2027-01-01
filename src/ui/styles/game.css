@@ -43,9 +43,8 @@ button, input, select { font-family: inherit; }
     z-index: 1;
     pointer-events: none;
     background:
-        radial-gradient(1100px 620px at 50% -12%, rgba(255, 184, 98, 0.13), transparent 62%),
-        radial-gradient(900px 620px at 92% 88%, rgba(170, 80, 34, 0.12), transparent 56%),
-        linear-gradient(180deg, rgba(10, 8, 6, 0.2) 0%, rgba(10, 8, 6, 0.5) 100%);
+        radial-gradient(1100px 620px at 50% -12%, rgba(255, 255, 255, 0.04), transparent 62%),
+        linear-gradient(180deg, rgba(6, 11, 22, 0.06) 0%, rgba(6, 11, 22, 0.28) 100%);
 }
 
 #game-canvas {
@@ -608,5 +607,106 @@ button, input, select { font-family: inherit; }
     .controls {
         gap: 8px;
         padding-top: 10px;
+    }
+
+    #answer-input {
+        font-size: 16px;
+    }
+}
+
+/* ── 移动端输入法弹起时：压缩界面，同时保留题目与输入框 ── */
+@media (max-width: 860px) {
+    body.keyboard-open {
+        overflow: hidden;
+    }
+
+    body.keyboard-open #game-container {
+        min-height: 0;
+        height: var(--vv-height, 100dvh);
+        overflow: hidden;
+    }
+
+    body.keyboard-open #game-ui {
+        position: fixed;
+        top: var(--vv-top, 0px);
+        left: 0;
+        right: 0;
+        width: 100%;
+        height: var(--vv-height, 100dvh);
+        min-height: 0;
+        max-width: none;
+        padding: 8px 10px;
+        gap: 8px;
+        justify-content: flex-start;
+        overflow: hidden;
+    }
+
+    body.keyboard-open .game-header {
+        display: none;
+    }
+
+    body.keyboard-open .game-main {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        gap: 8px;
+        align-items: stretch;
+    }
+
+    body.keyboard-open #puzzle-container {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 8px 12px;
+        border-radius: 12px;
+    }
+
+    body.keyboard-open .puzzle-info {
+        display: none;
+    }
+
+    body.keyboard-open #equation-display {
+        flex: 1 1 auto;
+        min-height: 0;
+        height: auto;
+        padding-left: 4px;
+    }
+
+    body.keyboard-open .game-side {
+        flex: 0 0 auto;
+        align-self: stretch;
+        gap: 6px;
+        padding: 8px 10px;
+        border-radius: 12px;
+    }
+
+    body.keyboard-open .answer-label,
+    body.keyboard-open #hint-text,
+    body.keyboard-open .controls {
+        display: none;
+    }
+
+    body.keyboard-open #answer-input {
+        padding: 9px 11px;
+        font-size: 16px;
+    }
+
+    body.keyboard-open .answer-actions {
+        gap: 8px;
+        margin-top: 8px;
+    }
+
+    body.keyboard-open .btn-primary,
+    body.keyboard-open .btn-secondary {
+        padding: 9px 10px;
+    }
+
+    body.keyboard-open .feedback {
+        margin: 0;
+        padding: 7px 10px;
+        border-radius: 10px;
+        font-size: 12.5px;
     }
 }
