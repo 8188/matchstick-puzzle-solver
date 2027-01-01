@@ -251,11 +251,11 @@ export class GameController {
                 minWidth: 200,
                 scale,
                 scaleMobile: scale,
-                color1: 0x008c8c,
-                color2: 0xf2e735,
-                size: 1.5,
-                speed: 1,
-                backgroundColor: 0x060b16,
+                color1: 0x5a321b,
+                color2: 0xc98a42,
+                size: 1.4,
+                speed: 0.7,
+                backgroundColor: 0x0e0b09,
             });
             const canvas = this.vantaEffect
                 && this.vantaEffect.renderer

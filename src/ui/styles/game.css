@@ -1,35 +1,51 @@
 :root {
-    --bg: #f4efe6;
-    --card: rgba(255, 251, 243, 0.82);
-    --border: rgba(82, 66, 49, 0.24);
-    --text: #3f2f1f;
-    --muted: #6b5945;
-    --accent: #3d76c5;
-    --success: #34d399;
-    --danger: #d46a79;
-    --blur: 8px;
-    --radius: 14px;
-    --shadow: 0 12px 26px rgba(66, 47, 26, 0.18);
+    --ink: #2c2115;
+    --ink-soft: #5a4630;
+    --paper-edge: rgba(255, 244, 220, 0.34);
+    --night: #0f0c09;
+    --panel: rgba(30, 23, 18, 0.84);
+    --panel-line: rgba(255, 221, 170, 0.16);
+    --panel-text: #f5e7d2;
+    --muted-text: #d6bc96;
+    --amber: #e2a04a;
+    --amber-deep: #c07027;
+    --radius: 16px;
 }
 
 * { box-sizing: border-box; }
+
+html { color-scheme: dark; }
+
 body {
     margin: 0;
-    font-family: "Segoe Print", "Comic Sans MS", "Microsoft YaHei", sans-serif;
-    background: radial-gradient(circle at 8% 12%, rgba(255, 229, 177, 0.4), transparent 36%),
-                radial-gradient(circle at 88% 0%, rgba(210, 225, 255, 0.35), transparent 40%),
-                var(--bg);
-    color: var(--text);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--night);
+    color: var(--panel-text);
     overflow-x: hidden;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    -webkit-font-smoothing: antialiased;
 }
+
+button, input, select { font-family: inherit; }
 
 #game-container {
     position: relative;
-    width: 100vw;
+    width: 100%;
     min-height: 100vh;
     overflow: hidden;
+}
+
+#game-container::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+        radial-gradient(1100px 620px at 50% -12%, rgba(255, 184, 98, 0.13), transparent 62%),
+        radial-gradient(900px 620px at 92% 88%, rgba(170, 80, 34, 0.12), transparent 56%),
+        linear-gradient(180deg, rgba(10, 8, 6, 0.2) 0%, rgba(10, 8, 6, 0.5) 100%);
 }
 
 #game-canvas {
@@ -43,66 +59,121 @@ body {
     width: 100%;
     height: 100%;
     display: block;
-    background: radial-gradient(circle at 50% 30%, rgba(255,255,255,0.05), transparent 45%),
-                rgba(0,0,0,0.06);
+    background: transparent;
 }
 
 #game-ui {
     position: relative;
     z-index: 3;
-    max-width: 980px;
+    max-width: 1040px;
     margin: 0 auto;
     padding: 24px;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
+    gap: 16px;
 }
 
-#game-ui > * + * {
-    margin-top: 16px;
-}
-
+/* ── 顶部栏 ─────────────────────────────── */
 .game-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: rgba(255, 251, 243, 0.94);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    gap: 16px;
     padding: 14px 18px;
-    box-shadow: var(--shadow);
+    background: linear-gradient(135deg, rgba(38, 30, 23, 0.88), rgba(23, 18, 14, 0.84));
+    border: 1px solid var(--panel-line);
+    border-top-color: rgba(255, 221, 170, 0.24);
+    border-radius: var(--radius);
+    box-shadow:
+        0 18px 42px rgba(0, 0, 0, 0.38),
+        inset 0 1px 0 rgba(255, 236, 204, 0.12);
 }
 
 .game-header h1 {
     margin: 0;
-    font-size: 22px;
-    letter-spacing: 0.5px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: #fff1dd;
+    text-shadow: 0 2px 14px rgba(255, 158, 66, 0.25);
+    white-space: nowrap;
+}
+
+.header-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
 }
 
 .game-header .stats {
     display: flex;
-    color: var(--muted);
-    font-weight: 600;
     align-items: center;
+    gap: 8px;
 }
 
-.game-header .stats > * + * {
-    margin-left: 12px;
+.stat-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: rgba(255, 231, 196, 0.07);
+    border: 1px solid rgba(255, 223, 175, 0.14);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+
+.stat-label { color: var(--muted-text); }
+
+.stat-value {
+    color: #ffedcf;
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
 }
 
 #lang-toggle-game {
-    padding: 4px 10px;
-    min-width: 46px;
-    line-height: 1.1;
+    height: 34px;
+    min-width: 42px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 222, 172, 0.18);
+    background: rgba(255, 231, 196, 0.06);
+    color: #f6e6ce;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
 }
 
+#lang-toggle-game:hover {
+    background: rgba(255, 231, 196, 0.14);
+    border-color: rgba(255, 222, 172, 0.34);
+}
+
+#lang-toggle-game:active { transform: translateY(1px); }
+
+/* ── 主布局 ─────────────────────────────── */
+.game-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 18px;
+    align-items: start;
+}
+
+/* ── 谜题纸面 ───────────────────────────── */
 #puzzle-container {
     position: relative;
     transform-style: preserve-3d;
     background:
-        radial-gradient(circle at 18% 12%, rgba(255, 247, 228, 0.34), transparent 36%),
-        radial-gradient(circle at 84% 82%, rgba(104, 76, 44, 0.2), transparent 52%),
-        radial-gradient(circle, rgba(92, 72, 50, 0.14) 1px, transparent 1.25px) 0 0 / 18px 18px,
+        radial-gradient(circle at 18% 10%, rgba(255, 250, 233, 0.42), transparent 40%),
+        radial-gradient(circle at 86% 84%, rgba(97, 68, 36, 0.22), transparent 54%),
+        radial-gradient(circle, rgba(84, 63, 40, 0.14) 1px, transparent 1.3px) 0 0 / 18px 18px,
         repeating-linear-gradient(
             0deg,
             rgba(92, 72, 50, 0.035) 0px,
@@ -110,16 +181,17 @@ body {
             rgba(255, 250, 236, 0.02) 1px,
             rgba(255, 250, 236, 0.02) 4px
         ),
-        linear-gradient(135deg, #d6c4a6 0%, #c9b593 55%, #bda785 100%);
-    border: 1px solid rgba(103, 79, 52, 0.52);
-    border-radius: 8px;
-    padding: 18px;
+        linear-gradient(135deg, #ddcdae 0%, #cebb9c 55%, #bea886 100%);
+    border: 1px solid var(--paper-edge);
+    border-radius: 14px;
+    padding: 18px 20px 16px;
     box-shadow:
-        inset 0 0 70px rgba(96, 68, 36, 0.2),
-        inset 0 0 0 1px rgba(255, 249, 232, 0.28),
-        0 12px 30px rgba(0, 0, 0, 0.26),
-        0 0 0 1px rgba(87, 56, 20, 0.18);
-    color: #2f2519;
+        inset 0 0 0 1px rgba(255, 248, 232, 0.24),
+        inset 0 0 90px rgba(89, 58, 24, 0.22),
+        0 2px 0 rgba(255, 235, 200, 0.16),
+        0 22px 46px rgba(0, 0, 0, 0.42),
+        0 0 0 1px rgba(70, 43, 15, 0.35);
+    color: var(--ink);
 }
 
 #puzzle-container.is-flipping {
@@ -148,7 +220,7 @@ body {
 }
 
 #equation-display {
-    min-height: 200px;
+    min-height: 230px;
     display: flex;
     align-items: center;
     justify-content: flex-start;
@@ -161,161 +233,380 @@ body {
 .puzzle-info {
     position: relative;
     z-index: 2;
-    margin-bottom: 8px;
-    font-family: "Segoe Print", "Microsoft YaHei", sans-serif;
-    color: #2c2216;
-    font-weight: 600;
-    text-shadow: 0 1px 0 rgba(255, 247, 228, 0.42);
+    margin-bottom: 10px;
+    color: var(--ink);
+}
+
+#puzzle-instruction {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    max-width: 100%;
+    margin: 0;
+    padding: 7px 13px;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+    color: #2b1f13;
+    background: rgba(255, 248, 230, 0.42);
+    border: 1px solid rgba(94, 65, 32, 0.18);
+    border-radius: 999px;
+    box-shadow: 0 1px 0 rgba(255, 246, 228, 0.5);
+}
+
+#puzzle-instruction::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #b5482f;
+    box-shadow: 0 0 0 3px rgba(181, 72, 47, 0.14);
 }
 
 .puzzle-options {
-    margin-top: 8px;
+    margin-top: 10px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-}
-
-.puzzle-options > * {
-    margin-right: 14px;
-    margin-bottom: 6px;
+    gap: 8px 10px;
+    padding: 8px 10px;
+    width: fit-content;
+    max-width: 100%;
+    background: rgba(255, 248, 232, 0.28);
+    border: 1px solid rgba(86, 58, 28, 0.14);
+    border-radius: 12px;
 }
 
 .puzzle-options label {
-    font-size: 13px;
-    color: #2f2519;
+    display: inline-flex;
+    align-items: center;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #3a2b1c;
+    white-space: nowrap;
 }
 
 .puzzle-options select {
     margin-left: 4px;
-    border: 1px solid rgba(106, 82, 60, 0.42);
-    background: rgba(255, 254, 249, 0.95);
-    color: #4b3a28;
-    border-radius: 8px;
-    padding: 5px 8px;
+    max-width: 100%;
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 6px 26px 6px 10px;
+    border: 1px solid rgba(73, 51, 28, 0.28);
+    border-radius: 999px;
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2358432c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center / 9px 6px,
+        rgba(255, 253, 246, 0.94);
+    color: #3a2b1b;
+    font-size: 12.5px;
+    cursor: pointer;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 1px 2px rgba(73, 51, 28, 0.06);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 }
 
-#puzzle-instruction {
-    margin: 0;
+.puzzle-options select:hover {
+    border-color: rgba(73, 51, 28, 0.46);
+}
+
+.puzzle-options select:focus-visible {
+    outline: none;
+    border-color: rgba(181, 112, 43, 0.8);
+    box-shadow: 0 0 0 3px rgba(181, 112, 43, 0.16);
+}
+
+/* ── 右侧作答栏 ─────────────────────────── */
+.game-side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-self: start;
+    padding: 16px;
+    background: linear-gradient(160deg, rgba(38, 30, 23, 0.9), rgba(24, 19, 15, 0.86));
+    border: 1px solid var(--panel-line);
+    border-top: 2px solid rgba(226, 160, 74, 0.5);
+    border-radius: var(--radius);
+    box-shadow:
+        0 18px 38px rgba(0, 0, 0, 0.36),
+        inset 0 1px 0 rgba(255, 236, 204, 0.1);
+    color: var(--panel-text);
 }
 
 #answer-section {
-    background: rgba(255, 251, 243, 0.94);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 10px 12px;
-    box-shadow: var(--shadow);
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
 }
 
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     .game-header,
-    #answer-section {
-        background: var(--card);
-        -webkit-backdrop-filter: blur(var(--blur));
-        backdrop-filter: blur(var(--blur));
+    .game-side,
+    .feedback {
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
     }
 }
 
-.input-group {
-    display: flex;
-    margin-top: 4px;
-    align-items: center;
-}
-
-.input-group > * + * {
-    margin-left: 8px;
-}
-
-.answer-row {
-    flex-wrap: nowrap;
-}
-
 .answer-label {
-    font-size: 14px;
-    color: var(--muted);
-    white-space: nowrap;
+    display: block;
+    margin-bottom: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #e9cfa7;
 }
 
-#hint-section {
+.answer-row { margin: 0; }
+
+#answer-input {
+    width: 100%;
+    padding: 12px 13px;
+    border-radius: 11px;
+    border: 1px solid rgba(255, 218, 164, 0.18);
+    background: rgba(11, 8, 6, 0.5);
+    color: #fff4e2;
+    font-size: 15px;
+    box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.28);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+#answer-input::placeholder { color: rgba(232, 211, 180, 0.36); }
+
+#answer-input:focus {
+    outline: none;
+    border-color: rgba(230, 166, 86, 0.75);
+    background: rgba(11, 8, 6, 0.62);
+    box-shadow: 0 0 0 3px rgba(230, 166, 86, 0.16), inset 0 2px 7px rgba(0, 0, 0, 0.28);
+}
+
+.answer-actions {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 8px;
     margin-top: 10px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
 }
 
-#hint-section > * + * {
-    margin-top: 6px;
-}
-
-#hint-text {
-    margin: 6px 0 0 0;
-    color: var(--muted);
-    font-size: 14px;
-}
-
-.input-group input {
-    flex: 0 0 280px;
-    max-width: 38vw;
-    padding: 9px 10px;
-    border-radius: 10px;
-    border: 1px solid rgba(106, 82, 60, 0.36);
-    background: rgba(255, 255, 255, 0.72);
-    color: #3f2f1f;
-    font-size: 14px;
-}
-
-.btn-primary, .btn-secondary {
-    border: 1px solid rgba(82, 66, 49, 0.25);
-    border-radius: 10px;
-    padding: 8px 10px;
-    font-size: 14px;
+.btn-primary,
+.btn-secondary {
+    padding: 10px 12px;
+    border-radius: 11px;
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    white-space: nowrap;
     cursor: pointer;
-    color: #fffef7;
-    transition: transform 0.1s ease, box-shadow 0.2s ease;
-    font-family: "Segoe Print", "Microsoft YaHei", sans-serif;
+    transition:
+        transform 0.15s ease,
+        background 0.18s ease,
+        border-color 0.18s ease,
+        box-shadow 0.18s ease,
+        filter 0.18s ease;
 }
 
 .btn-primary {
-    background: linear-gradient(135deg, #3e7dce, #4d65c8);
-    box-shadow: 0 6px 18px rgba(60, 85, 160, 0.28);
+    color: #24150a;
+    background: linear-gradient(135deg, #f0b55f, #d68633 60%, #c07027);
+    border: 1px solid rgba(255, 226, 178, 0.42);
+    box-shadow:
+        0 8px 18px rgba(190, 105, 38, 0.3),
+        inset 0 1px 0 rgba(255, 245, 220, 0.45);
+}
+
+.btn-primary:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.04);
+}
+
+.btn-primary:active {
+    transform: translateY(0);
+    box-shadow: 0 3px 10px rgba(190, 105, 38, 0.25);
 }
 
 .btn-secondary {
-    background: rgba(117, 92, 63, 0.72);
-    border: 1px solid rgba(94, 67, 45, 0.32);
+    color: #f4e6d2;
+    background: rgba(255, 235, 205, 0.07);
+    border: 1px solid rgba(255, 225, 178, 0.16);
+    box-shadow: inset 0 1px 0 rgba(255, 240, 215, 0.08);
 }
 
-.btn-primary:active, .btn-secondary:active { transform: translateY(1px); }
+.btn-secondary:hover {
+    transform: translateY(-1px);
+    background: rgba(255, 235, 205, 0.13);
+    border-color: rgba(255, 225, 178, 0.3);
+}
+
+.btn-secondary:active { transform: translateY(0); }
+
+#answer-input:focus-visible,
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+#lang-toggle-game:focus-visible {
+    outline: 2px solid rgba(240, 181, 95, 0.75);
+    outline-offset: 2px;
+}
+
+#hint-text {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #f0d7b1;
+}
+
+#hint-text:not(:empty) {
+    margin-top: 12px;
+    padding: 10px 12px;
+    background: rgba(230, 166, 86, 0.1);
+    border-left: 3px solid rgba(230, 166, 86, 0.65);
+    border-radius: 4px 10px 10px 4px;
+}
 
 .controls {
-    display: flex;
-    margin-top: 4px;
-    flex-wrap: nowrap;
-    white-space: nowrap;
-    overflow-x: auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 2px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 222, 172, 0.12);
 }
 
-.controls > * + * {
-    margin-left: 10px;
+.controls .btn-secondary {
+    padding: 10px 8px;
+    font-size: 13px;
+    color: #e9d5b6;
+    background: rgba(255, 235, 205, 0.06);
+    border-color: rgba(255, 220, 165, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 240, 215, 0.06);
 }
 
+.controls .btn-secondary:hover {
+    background: rgba(255, 235, 205, 0.12);
+    border-color: rgba(255, 220, 165, 0.28);
+}
+
+/* ── 反馈 ───────────────────────────────── */
 .feedback {
-    margin-top: 8px;
-    padding: 10px 12px;
-    border-radius: 10px;
+    margin: 0;
+    padding: 11px 13px;
+    border-radius: 12px;
+    font-size: 13.5px;
     font-weight: 600;
-    background: rgba(255,255,255,0.55);
-    border: 1px solid var(--border);
+    line-height: 1.5;
+    background: rgba(34, 27, 21, 0.86);
+    border: 1px solid rgba(255, 220, 165, 0.2);
+    box-shadow: 0 12px 26px rgba(0, 0, 0, 0.25);
+    color: #f4e6d0;
 }
 
-.feedback.success { border-color: rgba(52,211,153,0.6); color: var(--success); }
-.feedback.error { border-color: rgba(212,106,121,0.6); color: var(--danger); }
+.feedback.success {
+    background: rgba(27, 58, 43, 0.86);
+    border-color: rgba(102, 220, 160, 0.38);
+    color: #aef0ca;
+}
+
+.feedback.error {
+    background: rgba(66, 28, 30, 0.86);
+    border-color: rgba(255, 140, 140, 0.38);
+    color: #ffc0c0;
+}
+
 .hidden { display: none; }
 
-@media (max-width: 720px) {
-    #game-ui { padding: 14px; }
-    .input-group { flex-wrap: wrap; }
-    .input-group > * { margin-bottom: 6px; }
-    .input-group > * + * { margin-left: 0; }
-    .input-group input { flex: 1 1 200px; max-width: 100%; }
-    .answer-label { width: 100%; }
+/* ── 响应式 ─────────────────────────────── */
+@media (min-width: 861px) and (min-height: 620px) {
+    #game-ui {
+        justify-content: center;
+    }
+}
+
+@media (max-width: 860px) {
+    .game-main {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+    }
+
+    .game-side { gap: 10px; }
+}
+
+@media (max-width: 620px) {
+    #game-ui {
+        padding: 12px;
+        gap: 12px;
+    }
+
+    .game-header {
+        flex-wrap: wrap;
+        row-gap: 10px;
+        padding: 12px 14px;
+        border-radius: 14px;
+    }
+
+    .game-header h1 {
+        width: 100%;
+        font-size: 19px;
+    }
+
+    .header-meta {
+        width: 100%;
+        gap: 8px;
+    }
+
+    .game-header .stats {
+        flex: 1;
+        gap: 8px;
+    }
+
+    .stat-chip {
+        flex: 1;
+        justify-content: center;
+        padding: 6px 8px;
+    }
+
+    #puzzle-container {
+        padding: 14px 12px 12px;
+        border-radius: 12px;
+    }
+
+    .puzzle-info { margin-bottom: 6px; }
+
+    #puzzle-instruction {
+        font-size: 14px;
+        padding: 6px 11px;
+    }
+
+    .puzzle-options {
+        width: 100%;
+        padding: 8px;
+        gap: 6px 8px;
+    }
+
+    .puzzle-options label {
+        font-size: 12px;
+        max-width: 100%;
+    }
+
+    .puzzle-options select {
+        min-width: 0;
+        padding: 6px 24px 6px 9px;
+        font-size: 12px;
+        background-position: right 9px center;
+    }
+
+    #equation-display {
+        min-height: 190px;
+        padding-left: 4px;
+    }
+
+    .game-side {
+        padding: 14px;
+        border-radius: 14px;
+    }
+
+    .controls {
+        gap: 8px;
+        padding-top: 10px;
+    }
 }

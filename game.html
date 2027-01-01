@@ -15,71 +15,85 @@
         <div id="game-ui">
             <header class="game-header">
                 <h1 id="game-title">🔥 火柴棒谜题挑战</h1>
-                <div class="stats">
-                    <span><span id="label-level">关卡</span>: <span id="level">1</span></span>
-                    <span><span id="label-score">分数</span>: <span id="score">0</span></span>
-                    <button id="lang-toggle-game" class="btn-secondary" type="button" title="Switch Language">🌐</button>
+                <div class="header-meta">
+                    <div class="stats">
+                        <span class="stat-chip">
+                            <span class="stat-label" id="label-level">关卡</span>
+                            <span class="stat-value" id="level">1</span>
+                        </span>
+                        <span class="stat-chip">
+                            <span class="stat-label" id="label-score">分数</span>
+                            <span class="stat-value" id="score">0</span>
+                        </span>
+                    </div>
+                    <button id="lang-toggle-game" type="button" title="Switch Language">🌐</button>
                 </div>
             </header>
 
-            <!-- 谜题显示区 -->
-            <div id="puzzle-container">
-                <div class="puzzle-info">
-                    <p id="puzzle-instruction">移动 <span id="move-count">1</span> 根火柴，使等式成立</p>
-                    <div class="puzzle-options">
-                        <label>
-                            <span id="label-mode">模式</span>：
-                            <select id="mode-select">
-                                <option id="opt-mode-standard" value="standard">标准模式</option>
-                                <option id="opt-mode-handwritten" value="handwritten">手写模式</option>
-                            </select>
-                        </label>
-                        <label>
-                            <span id="label-move">移动</span>：
-                            <select id="move-select">
-                                <option id="opt-move-1" value="1">1 根</option>
-                                <option id="opt-move-2" value="2">2 根</option>
-                            </select>
-                        </label>
-                        <label>
-                            <span id="label-difficulty">难度</span>：
-                            <select id="difficulty-select">
-                                <option id="opt-diff-1" value="1">Lv1 三个个位数</option>
-                                <option id="opt-diff-2" value="2">Lv2 1个两位数</option>
-                                <option id="opt-diff-3" value="3">Lv3 2个两位数</option>
-                                <option id="opt-diff-4" value="4">Lv4 3个两位数</option>
-                                <option id="opt-diff-5" value="5">Lv5 四数参与运算</option>
-                                <option id="opt-diff-6" value="6">Lv6 含1个三位数</option>
-                                <option id="opt-diff-7" value="7">Lv7 四数参与运算（含两位数）</option>
-                                <option id="opt-diff-8" value="8">Lv8 一个三位数（含两位数）</option>
-                            </select>
-                        </label>
+            <main class="game-main">
+                <!-- 谜题显示区 -->
+                <section id="puzzle-container">
+                    <div class="puzzle-info">
+                        <p id="puzzle-instruction">移动 <span id="move-count">1</span> 根火柴，使等式成立</p>
+                        <div class="puzzle-options">
+                            <label>
+                                <span id="label-mode">模式</span>：
+                                <select id="mode-select">
+                                    <option id="opt-mode-standard" value="standard">标准模式</option>
+                                    <option id="opt-mode-handwritten" value="handwritten">手写模式</option>
+                                </select>
+                            </label>
+                            <label>
+                                <span id="label-move">移动</span>：
+                                <select id="move-select">
+                                    <option id="opt-move-1" value="1">1 根</option>
+                                    <option id="opt-move-2" value="2">2 根</option>
+                                </select>
+                            </label>
+                            <label>
+                                <span id="label-difficulty">难度</span>：
+                                <select id="difficulty-select">
+                                    <option id="opt-diff-1" value="1">Lv1 三个个位数</option>
+                                    <option id="opt-diff-2" value="2">Lv2 1个两位数</option>
+                                    <option id="opt-diff-3" value="3">Lv3 2个两位数</option>
+                                    <option id="opt-diff-4" value="4">Lv4 3个两位数</option>
+                                    <option id="opt-diff-5" value="5">Lv5 四数参与运算</option>
+                                    <option id="opt-diff-6" value="6">Lv6 含1个三位数</option>
+                                    <option id="opt-diff-7" value="7">Lv7 四数参与运算（含两位数）</option>
+                                    <option id="opt-diff-8" value="8">Lv8 一个三位数（含两位数）</option>
+                                </select>
+                            </label>
+                        </div>
                     </div>
-                </div>
-                <div id="equation-display">
-                    <!-- Three.js 3D火柴棍将渲染在这里 -->
-                </div>
-            </div>
+                    <div id="equation-display">
+                        <!-- Three.js 3D火柴棍将渲染在这里 -->
+                    </div>
+                </section>
 
-            <!-- 答案输入区 -->
-            <div id="answer-section">
-                <div class="input-group answer-row">
-                    <span id="answer-label" class="answer-label">你的答案：</span>
-                    <input type="text" id="answer-input" placeholder="例如: 1+2=3" autocomplete="off">
-                    <button id="submit-btn" class="btn-primary">提交答案</button>
-                    <button id="hint-btn" class="btn-secondary">💡 获取提示</button>
-                </div>
-                <p id="hint-text"></p>
-            </div>
+                <aside class="game-side">
+                    <!-- 答案输入区 -->
+                    <div id="answer-section">
+                        <label id="answer-label" class="answer-label" for="answer-input">你的答案：</label>
+                        <div class="answer-row">
+                            <input type="text" id="answer-input" placeholder="例如: 1+2=3" autocomplete="off">
+                        </div>
+                        <div class="answer-actions">
+                            <button id="submit-btn" class="btn-primary" type="button">提交答案</button>
+                            <button id="hint-btn" class="btn-secondary" type="button">💡 获取提示</button>
+                        </div>
+                        <p id="hint-text" aria-live="polite"></p>
+                    </div>
 
-            <!-- 反馈信息 -->
-            <div id="feedback" class="feedback hidden"></div>
+                    <!-- 反馈信息 -->
+                    <div id="feedback" class="feedback hidden"></div>
 
-            <!-- 控制按钮 -->
-            <div class="controls">
-                <button id="new-puzzle-btn" class="btn-secondary">🎲 新谜题</button>
-                <button id="show-solution-btn" class="btn-secondary">👁️ 查看答案</button>
-            </div>
+                    <!-- 控制按钮 -->
+                    <div class="controls">
+                        <button id="new-puzzle-btn" class="btn-secondary" type="button">🎲 新谜题</button>
+                        <button id="show-solution-btn" class="btn-secondary" type="button">👁️ 查看答案</button>
+                    </div>
+                </aside>
+            </main>
         </div>
     </div>
 
