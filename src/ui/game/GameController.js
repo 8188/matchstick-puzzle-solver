@@ -9,6 +9,7 @@ import { tokenizeEquation } from '../../core/tokenizer.js';
 import { normalizeInputForMode, humanizeHandwrittenEquation } from '../../core/handwritten-input.js';
 import { I18n } from '../../utils/i18n.js';
 import casesData from '../../data/cases.js';
+import { attachCustomKeypad } from '../components/CustomKeypad.js';
 
 const THREE = window.THREE;
 
@@ -60,6 +61,8 @@ export class GameController {
         this.layoutSyncTimers = [];
         this.flipTimers = [];
         this._keyboardOpen = false;
+        this._customKeypadOpen = false;
+        this.keypad = null;
         this._keyboardBaseHeight = Math.max(
             window.innerHeight || 0,
             window.visualViewport ? window.visualViewport.height : 0
@@ -122,6 +125,13 @@ export class GameController {
         }
 
         if (this.answerInput) this.answerInput.placeholder = this._t('gameAnswerPlaceholder');
+        if (this.keypad) {
+            this.keypad.setLabels({
+                title: this._t('keypadTitle'),
+                clear: this._t('keypadClear'),
+                backspace: this._t('keypadBackspace'),
+            });
+        }
         if (this.langToggleBtn) {
             this.langToggleBtn.textContent = this.i18n.getCurrentLanguage() === 'zh' ? 'EN' : '中';
             this.langToggleBtn.title = this._t('langToggle');
@@ -778,6 +788,20 @@ export class GameController {
         document.getElementById('answer-input').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') this._submit();
         });
+        if (this.answerInput) {
+            this.keypad = attachCustomKeypad({
+                input: this.answerInput,
+                variant: 'game',
+                maxLength: 18,
+                labels: {
+                    title: this._t('keypadTitle'),
+                    clear: this._t('keypadClear'),
+                    backspace: this._t('keypadBackspace'),
+                },
+                onOpenChange: (open) => this._onCustomKeypadChange(open),
+                keepOpenSelector: '#submit-btn',
+            });
+        }
         document.getElementById('new-puzzle-btn').addEventListener('click', () => this._loadPuzzle());
         document.getElementById('show-solution-btn').addEventListener('click', () => this._showSolution());
         this.hintBtn.addEventListener('click', () => this._giveHint());
@@ -876,11 +900,28 @@ export class GameController {
         this._syncEquationLayoutWithFocusBurst();
     }
 
+    _onCustomKeypadChange(open) {
+        this._customKeypadOpen = !!open;
+        this._updateKeyboardLayout();
+        if (open) this._syncEquationLayoutWithFocusBurst();
+    }
+
     _updateKeyboardLayout() {
         const vv = window.visualViewport;
         const viewportHeight = vv ? vv.height : (window.innerHeight || 0);
         const focused = document.activeElement === this.answerInput;
         const narrow = window.matchMedia('(max-width: 860px)').matches;
+        const rootStyle = document.documentElement.style;
+
+        if (this._customKeypadOpen && narrow) {
+            const keypadHeight = this.keypad ? this.keypad.getHeight() : 0;
+            const baseHeight = window.innerHeight || viewportHeight;
+            const availableHeight = Math.max(240, Math.round(baseHeight - keypadHeight));
+            rootStyle.setProperty('--vv-height', `${availableHeight}px`);
+            rootStyle.setProperty('--vv-top', '0px');
+            this._setKeyboardOpen(true);
+            return;
+        }
 
         if (!focused || !narrow) {
             if (!this._keyboardOpen) {
@@ -898,7 +939,6 @@ export class GameController {
             return;
         }
 
-        const rootStyle = document.documentElement.style;
         rootStyle.setProperty('--vv-height', `${Math.round(viewportHeight)}px`);
         rootStyle.setProperty('--vv-top', `${Math.round(vv ? vv.offsetTop : 0)}px`);
         this._setKeyboardOpen(true);
@@ -983,6 +1023,7 @@ export class GameController {
             if (this.paperElement) this.paperElement.classList.remove('is-flipping');
         }
         if (this.fallbackMode) this.isBurning = false;
+        if (this.keypad) this.keypad.close();
         this._clearLayoutSyncTimers();
         this._setKeyboardOpen(false);
         this._destroyVanta();
@@ -1047,9 +1088,14 @@ export class GameController {
         // 后台准备下一题（保证有解）
         this._scheduleNextPuzzlePreparation();
 
+        if (this.keypad) this.keypad.close();
         this.answerInput.value = '';
         this.answerInput.placeholder = this._t('gameAnswerPlaceholder');
-        this.answerInput.focus();
+        if (!this.keypad || !this.keypad.isTouchMode()) {
+            this.answerInput.focus();
+        } else {
+            this.answerInput.blur();
+        }
         this._syncEquationLayoutWithFocusBurst();
     }
 
@@ -1099,6 +1145,7 @@ export class GameController {
         this.scoreEl.textContent = this.score;
         this.levelEl.textContent = this.level;
         this.isBurning = true;
+        if (this.keypad) this.keypad.close();
         if (this.answerInput) this.answerInput.blur();
 
         this._showFeedback(this._t('gameCorrectBurning'), true);

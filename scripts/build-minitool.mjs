@@ -108,9 +108,10 @@ function buildCss() {
     );
     const animationsCss = read('src/ui/styles/animations.css');
     const componentsCss = read('src/ui/styles/components.css');
+    const keypadCss = read('src/ui/styles/keypad.css');
     const gameCss = buildGameCss();
     const extraCss = read('src/minitool/extra.css');
-    return [mainCss, animationsCss, componentsCss, gameCss, extraCss].join('\n');
+    return [mainCss, animationsCss, componentsCss, keypadCss, gameCss, extraCss].join('\n');
 }
 
 const CRC_TABLE = (() => {

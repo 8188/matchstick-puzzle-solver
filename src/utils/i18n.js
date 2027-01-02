@@ -32,6 +32,9 @@ export class I18n {
                 inputEquation: '▸ 输入',
                 selectMode: '▸ 模式',
                 inputPlaceholder: '例如: 8+3-4=0',
+                keypadTitle: '数字键盘',
+                keypadClear: '清空',
+                keypadBackspace: '退格',
                 
                 // 结果显示
                 foundSolutions: '发现',
@@ -186,6 +189,9 @@ export class I18n {
                 inputEquation: '▸ INPUT',
                 selectMode: '▸ MODE',
                 inputPlaceholder: 'e.g.: 8+3-4=0',
+                keypadTitle: 'Numpad',
+                keypadClear: 'Clear',
+                keypadBackspace: 'Backspace',
                 
                 // Results display
                 foundSolutions: 'Found',

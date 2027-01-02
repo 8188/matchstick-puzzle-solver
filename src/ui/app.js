@@ -15,6 +15,7 @@ import { I18n } from '../utils/i18n.js';
 import { createSolverWorker } from './solverWorkerClient.js';
 import { getBrowserStorage, setBrowserStorage } from '../utils/browserStorage.js';
 import { normalizeInputForMode, humanizeHandwrittenEquation } from '../core/handwritten-input.js';
+import { attachCustomKeypad } from './components/CustomKeypad.js';
 
 const MATCH_COUNTS = {
     '0': 6, '1': 2, '2': 5, '3': 5, '4': 4, '5': 5, '6': 6, '7': 3, '8': 7, '9': 6,
@@ -136,6 +137,18 @@ export class App {
                 if (e.key === 'Enter') {
                     this.scheduleSolve(equationInput.value);
                 }
+            });
+
+            this.keypad = attachCustomKeypad({
+                input: equationInput,
+                variant: 'solver',
+                maxLength: 30,
+                adjustScroll: true,
+                labels: {
+                    title: this.i18n.t('keypadTitle'),
+                    clear: this.i18n.t('keypadClear'),
+                    backspace: this.i18n.t('keypadBackspace'),
+                },
             });
         }
 
@@ -915,6 +928,14 @@ export class App {
         const input = document.querySelector('#equation');
         if (input) {
             input.placeholder = this.i18n.t('inputPlaceholder');
+        }
+
+        if (this.keypad) {
+            this.keypad.setLabels({
+                title: this.i18n.t('keypadTitle'),
+                clear: this.i18n.t('keypadClear'),
+                backspace: this.i18n.t('keypadBackspace'),
+            });
         }
         
         // 更新移动火柴数标签

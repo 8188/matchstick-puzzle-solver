@@ -116,32 +116,38 @@
                     <div class="puzzle-info">
                         <p id="puzzle-instruction">移动 <span id="move-count">1</span> 根火柴，使等式成立</p>
                         <div class="puzzle-options">
-                            <label>
-                                <span id="label-mode">模式</span>：
-                                <select id="mode-select">
-                                    <option id="opt-mode-standard" value="standard">标准模式</option>
-                                    <option id="opt-mode-handwritten" value="handwritten">手写模式</option>
-                                </select>
+                            <label class="option-field">
+                                <span class="option-label" id="label-mode">模式</span>
+                                <span class="option-select-wrap">
+                                    <select id="mode-select">
+                                        <option id="opt-mode-standard" value="standard">标准模式</option>
+                                        <option id="opt-mode-handwritten" value="handwritten">手写模式</option>
+                                    </select>
+                                </span>
                             </label>
-                            <label>
-                                <span id="label-move">移动</span>：
-                                <select id="move-select">
-                                    <option id="opt-move-1" value="1">1 根</option>
-                                    <option id="opt-move-2" value="2">2 根</option>
-                                </select>
+                            <label class="option-field">
+                                <span class="option-label" id="label-move">移动</span>
+                                <span class="option-select-wrap">
+                                    <select id="move-select">
+                                        <option id="opt-move-1" value="1">1 根</option>
+                                        <option id="opt-move-2" value="2">2 根</option>
+                                    </select>
+                                </span>
                             </label>
-                            <label>
-                                <span id="label-difficulty">难度</span>：
-                                <select id="difficulty-select">
-                                    <option id="opt-diff-1" value="1">Lv1 三个个位数</option>
-                                    <option id="opt-diff-2" value="2">Lv2 1个两位数</option>
-                                    <option id="opt-diff-3" value="3">Lv3 2个两位数</option>
-                                    <option id="opt-diff-4" value="4">Lv4 3个两位数</option>
-                                    <option id="opt-diff-5" value="5">Lv5 四数参与运算</option>
-                                    <option id="opt-diff-6" value="6">Lv6 含1个三位数</option>
-                                    <option id="opt-diff-7" value="7">Lv7 四数参与运算（含两位数）</option>
-                                    <option id="opt-diff-8" value="8">Lv8 一个三位数（含两位数）</option>
-                                </select>
+                            <label class="option-field option-field--difficulty">
+                                <span class="option-label" id="label-difficulty">难度</span>
+                                <span class="option-select-wrap">
+                                    <select id="difficulty-select">
+                                        <option id="opt-diff-1" value="1">Lv1 三个个位数</option>
+                                        <option id="opt-diff-2" value="2">Lv2 1个两位数</option>
+                                        <option id="opt-diff-3" value="3">Lv3 2个两位数</option>
+                                        <option id="opt-diff-4" value="4">Lv4 3个两位数</option>
+                                        <option id="opt-diff-5" value="5">Lv5 四数参与运算</option>
+                                        <option id="opt-diff-6" value="6">Lv6 含1个三位数</option>
+                                        <option id="opt-diff-7" value="7">Lv7 四数参与运算（含两位数）</option>
+                                        <option id="opt-diff-8" value="8">Lv8 一个三位数（含两位数）</option>
+                                    </select>
+                                </span>
                             </label>
                         </div>
                     </div>
